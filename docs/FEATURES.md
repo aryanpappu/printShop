@@ -194,4 +194,4 @@ The product and technical plan is in [PLAN.md](PLAN.md).
 | Feature | Status |
 |---|---|
 | 344 Go feature and unit tests covering payments, receipts, credit accounts, file conversion, page ranges, discounts, two-step sign-in, the activity log, uploads and their limits, orders, pricing, queue, counter orders, services, settings, team, admin, reports, demo mode, proxies, notifications, cleanup and security | Done |
-| Browser end-to-end tests of the customer and staff flows | Next |
+| Browser end-to-end tests (Playwright, phone and desktop) of the customer, staff, counter and owner flows, in CI | Done |
