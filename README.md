@@ -404,6 +404,30 @@ go vet ./...
 
 Feature tests use PostgreSQL: each test package borrows a numbered copy of the database in `DATABASE_URL` (`chhapo_test_1`, `chhapo_test_2`, ...), so the database user needs permission to create databases.
 
+### Browser tests
+
+`e2e/` holds end-to-end tests that drive the real app in Chromium with [Playwright](https://playwright.dev): a customer ordering from a phone (Pixel 7), staff working the queue and taking a counter order on a desktop, the owner's settings and reports, the order page's validation, and the staff bottom navigation on a phone. They run against a stack in demo mode and use the demo shop and logins, so they need no data of their own. CI runs them in the `e2e` job (`.github/workflows/ci.yml`) and keeps the HTML report, traces and screenshots as an artifact when a test fails.
+
+```shell
+# the stack in demo mode (OFFICE=0 builds without LibreOffice, which these tests don't need)
+docker build --build-arg OFFICE=0 -t chhapo:latest .
+export POSTGRES_PASSWORD=e2e-only APP_KEY="$(docker run --rm chhapo:latest key:generate --show)"
+DEMO_MODE=true DOCKER_APP_URL=http://127.0.0.1:8080 SESSION_SECURE_COOKIE=false OFFICE_CONVERSION=false \
+    docker compose up -d --no-build
+curl -fsS http://127.0.0.1:8080/ready
+
+npx playwright install --with-deps chromium   # once
+npm run e2e                                   # all tests, phone and desktop
+npm run e2e -- --project=phone                # one project; --headed or --ui to watch
+npx playwright show-report                    # the HTML report of the last run
+```
+
+- `E2E_BASE_URL` is where the stack answers (default `http://127.0.0.1:8080`). In production mode the app answers only its `APP_URL` host, so use the same address for both.
+- The tests sign in once per demo login and reuse that browser state (`e2e/.auth/`), which keeps them under the login rate limits. `E2E_STAFF_EMAIL`, `E2E_OWNER_EMAIL` and `E2E_PASSWORD` point them at other demo logins.
+- Pages are in English for the tests: they set the `lang=en` cookie. Customer pages otherwise open in Nepali.
+- Each run adds a few orders to the demo shop and changes one price back and forth. `docker compose run --rm app demo:reset` puts the demo back; `docker compose down -v` removes the stack and its data.
+- The unit test run (`npm run test`) leaves `e2e/` out, and Go doesn't see it.
+
 ## Project layout
 
 ```text

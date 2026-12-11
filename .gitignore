@@ -24,3 +24,9 @@ Thumbs.db
 # deploy/deploy.sh
 /deploy/out/
 /deploy/.env.deploy
+
+# Playwright (npm run e2e)
+/e2e/.auth/
+/playwright-report/
+/test-results/
+/blob-report/
