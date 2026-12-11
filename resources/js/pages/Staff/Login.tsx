@@ -1,4 +1,14 @@
 import { Head, useForm } from '@inertiajs/react';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Card from '@mui/material/Card';
+import CardContent from '@mui/material/CardContent';
+import Checkbox from '@mui/material/Checkbox';
+import FormControlLabel from '@mui/material/FormControlLabel';
+import Stack from '@mui/material/Stack';
+import TextField from '@mui/material/TextField';
+import Typography from '@mui/material/Typography';
 import type { FormEvent } from 'react';
 
 import PublicLayout from '@/layouts/PublicLayout';
@@ -14,51 +24,70 @@ export default function Login() {
     return (
         <PublicLayout title="Staff login">
             <Head title="Staff login" />
-            <form
-                onSubmit={submit}
-                className="mx-auto mt-6 grid max-w-sm gap-4 rounded-2xl border border-stone-200 bg-white p-6"
-            >
-                <h1 className="text-xl font-bold">Shop staff login</h1>
-                <label className="grid gap-1 text-sm font-medium">
-                    Email
-                    <input
-                        type="email"
-                        autoComplete="username"
-                        value={form.data.email}
-                        onChange={(e) => form.setData('email', e.target.value)}
-                        className="rounded-lg border border-stone-300 px-3 py-2 font-normal"
-                        required
-                    />
-                    {form.errors.email && <span className="text-xs text-red-600">{form.errors.email}</span>}
-                </label>
-                <label className="grid gap-1 text-sm font-medium">
-                    Password
-                    <input
-                        type="password"
-                        autoComplete="current-password"
-                        value={form.data.password}
-                        onChange={(e) => form.setData('password', e.target.value)}
-                        className="rounded-lg border border-stone-300 px-3 py-2 font-normal"
-                        required
-                    />
-                    {form.errors.password && <span className="text-xs text-red-600">{form.errors.password}</span>}
-                </label>
-                <label className="flex items-center gap-2 text-sm">
-                    <input
-                        type="checkbox"
-                        checked={form.data.remember}
-                        onChange={(e) => form.setData('remember', e.target.checked)}
-                    />
-                    Keep me logged in
-                </label>
-                <button
-                    type="submit"
-                    disabled={form.processing}
-                    className="rounded-lg bg-ink-700 px-4 py-2.5 font-semibold text-white disabled:opacity-60"
-                >
-                    Log in
-                </button>
-            </form>
+            <Card sx={{ mx: 'auto', mt: { xs: 2, sm: 4 }, maxWidth: 400, borderRadius: 4 }}>
+                <CardContent sx={{ p: { xs: 3, sm: 4 } }}>
+                    <Stack component="form" onSubmit={submit} spacing={2.5}>
+                        <Stack direction="row" spacing={1.5} alignItems="center">
+                            <Box
+                                sx={{
+                                    display: 'grid',
+                                    placeItems: 'center',
+                                    width: 40,
+                                    height: 40,
+                                    borderRadius: 3,
+                                    bgcolor: 'primary.main',
+                                    color: 'primary.contrastText',
+                                }}
+                            >
+                                <LockOutlinedIcon fontSize="small" />
+                            </Box>
+                            <Box>
+                                <Typography component="h1" variant="h6" sx={{ fontWeight: 700, lineHeight: 1.2 }}>
+                                    Shop staff login
+                                </Typography>
+                                <Typography variant="body2" color="text.secondary">
+                                    See and manage your print queue.
+                                </Typography>
+                            </Box>
+                        </Stack>
+                        <TextField
+                            label="Email"
+                            type="email"
+                            autoComplete="username"
+                            value={form.data.email}
+                            onChange={(e) => form.setData('email', e.target.value)}
+                            error={Boolean(form.errors.email)}
+                            helperText={form.errors.email}
+                            required
+                            size="medium"
+                        />
+                        <TextField
+                            label="Password"
+                            type="password"
+                            autoComplete="current-password"
+                            value={form.data.password}
+                            onChange={(e) => form.setData('password', e.target.value)}
+                            error={Boolean(form.errors.password)}
+                            helperText={form.errors.password}
+                            required
+                            size="medium"
+                        />
+                        <FormControlLabel
+                            control={
+                                <Checkbox
+                                    checked={form.data.remember}
+                                    onChange={(e) => form.setData('remember', e.target.checked)}
+                                />
+                            }
+                            label="Keep me logged in"
+                            sx={{ '& .MuiFormControlLabel-label': { fontSize: 14 } }}
+                        />
+                        <Button type="submit" variant="contained" size="large" disabled={form.processing} fullWidth>
+                            Log in
+                        </Button>
+                    </Stack>
+                </CardContent>
+            </Card>
         </PublicLayout>
     );
 }

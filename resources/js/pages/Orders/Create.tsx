@@ -1,6 +1,26 @@
 import { Head, router } from '@inertiajs/react';
+import AddPhotoAlternateOutlinedIcon from '@mui/icons-material/AddPhotoAlternateOutlined';
+import CloseIcon from '@mui/icons-material/Close';
+import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
+import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined';
+import SendIcon from '@mui/icons-material/Send';
+import UploadFileOutlinedIcon from '@mui/icons-material/UploadFileOutlined';
+import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Card from '@mui/material/Card';
+import Chip from '@mui/material/Chip';
+import CircularProgress from '@mui/material/CircularProgress';
+import Container from '@mui/material/Container';
+import Divider from '@mui/material/Divider';
+import IconButton from '@mui/material/IconButton';
+import LinearProgress from '@mui/material/LinearProgress';
+import Paper from '@mui/material/Paper';
+import Stack from '@mui/material/Stack';
+import TextField from '@mui/material/TextField';
+import Typography from '@mui/material/Typography';
 import { useMemo, useRef, useState } from 'react';
-import type { ChangeEvent, FormEvent } from 'react';
+import type { ChangeEvent, FormEvent, ReactNode } from 'react';
 
 import Choice from '@/components/Choice';
 import PublicLayout from '@/layouts/PublicLayout';
@@ -134,25 +154,39 @@ export default function Create({ shop, prices, photos_per_collage_sheet: perShee
 
     const canSend =
         open && !uploading && !sending && name.trim() !== '' && (readyFiles.length > 0 || readyPhotos.length > 0);
+    const sheets = collageSheets(readyPhotos.length, perSheet);
 
     return (
         <PublicLayout title={shop.name}>
             <Head title={`Print at ${shop.name}`} />
-            <form onSubmit={submit} className="grid gap-6 pb-32">
-                <div>
-                    <h1 className="text-2xl font-bold">{shop.name}</h1>
-                    {shop.address && <p className="text-sm text-stone-500">{shop.address}</p>}
-                </div>
-
-                {!open && (
-                    <p className="rounded-xl bg-saffron-100 px-4 py-3 text-sm text-stone-800">
-                        This shop isn't taking online orders right now. Please ask at the counter.
-                    </p>
-                )}
-                {errors.shop && <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{errors.shop}</p>}
+            <Stack component="form" onSubmit={submit} spacing={4} sx={{ pb: 16 }}>
+                <Box>
+                    <Typography component="h1" variant="h5" sx={{ fontSize: { xs: 24, sm: 28 } }}>
+                        {shop.name}
+                    </Typography>
+                    {shop.address && (
+                        <Typography variant="body2" color="text.secondary">
+                            {shop.address}
+                        </Typography>
+                    )}
+                    {(!open || errors.shop) && (
+                        <Stack spacing={1.5} sx={{ mt: 2 }}>
+                            {!open && (
+                                <Alert severity="warning" sx={{ borderRadius: 3 }}>
+                                    This shop isn't taking online orders right now. Please ask at the counter.
+                                </Alert>
+                            )}
+                            {errors.shop && (
+                                <Alert severity="error" sx={{ borderRadius: 3 }}>
+                                    {errors.shop}
+                                </Alert>
+                            )}
+                        </Stack>
+                    )}
+                </Box>
 
                 <Section step={1} title="Paper size">
-                    <div className="grid grid-cols-3 gap-2">
+                    <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 1 }}>
                         {(Object.keys(paperLabels) as PaperSize[]).map((size) => (
                             <Choice
                                 key={size}
@@ -162,18 +196,27 @@ export default function Create({ shop, prices, photos_per_collage_sheet: perShee
                                 hint={`from ${npr(pagePrice(prices, size, { color_mode: 'BW', sides: 'DOUBLE' }))}/page`}
                                 badge={
                                     size === 'A4' ? (
-                                        <span className="rounded bg-ink-100 px-1.5 text-[10px] text-ink-800">
-                                            Default
-                                        </span>
+                                        <Chip
+                                            label="Default"
+                                            size="small"
+                                            sx={{
+                                                height: 18,
+                                                fontSize: 10,
+                                                fontWeight: 600,
+                                                bgcolor: 'rgba(23, 89, 93, 0.1)',
+                                                color: 'primary.dark',
+                                                '& .MuiChip-label': { px: 0.75 },
+                                            }}
+                                        />
                                     ) : undefined
                                 }
                             />
                         ))}
-                    </div>
+                    </Box>
                 </Section>
 
                 <Section step={2} title="How should we print your files?">
-                    <div className="grid gap-2 sm:grid-cols-2">
+                    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1 }}>
                         <Choice
                             selected={mode === 'UNIFORM'}
                             onSelect={() => setMode('UNIFORM')}
@@ -186,11 +229,11 @@ export default function Create({ shop, prices, photos_per_collage_sheet: perShee
                             title="Choose per file"
                             hint="Set colour, sides, copies and binding for each file."
                         />
-                    </div>
+                    </Box>
                     {mode === 'UNIFORM' && (
-                        <div className="mt-4 rounded-2xl border border-stone-200 bg-white p-4">
+                        <Card sx={{ mt: 2, p: 2, borderRadius: 4 }}>
                             <SettingsEditor settings={uniform} onChange={(c) => setUniform((s) => ({ ...s, ...c }))} />
-                        </div>
+                        </Card>
                     )}
                 </Section>
 
@@ -199,47 +242,56 @@ export default function Create({ shop, prices, photos_per_collage_sheet: perShee
                     title="Files to print"
                     hint="PDF, JPG, PNG or WEBP, up to 25 MB each. Photos print one per page."
                 >
-                    <ul className="grid gap-2">
-                        {files.map((file) => (
-                            <li key={file.key} className="rounded-2xl border border-stone-200 bg-white p-4">
-                                <div className="flex items-start gap-3">
-                                    <FileBadge entry={file} />
-                                    <div className="min-w-0 flex-1">
-                                        <p className="truncate font-medium">{file.name}</p>
-                                        <FileStatus entry={file} />
-                                    </div>
-                                    {file.upload && (
-                                        <span className="text-sm font-semibold text-ink-800">
-                                            {npr(
-                                                itemCost(
-                                                    prices,
-                                                    paperSize,
-                                                    file.upload.page_count,
-                                                    mode === 'UNIFORM' ? uniform : file.settings,
-                                                ),
-                                            )}
-                                        </span>
+                    {files.length > 0 && (
+                        <Stack component="ul" spacing={1} sx={{ listStyle: 'none', p: 0, m: 0, mb: 1 }}>
+                            {files.map((file) => (
+                                <Card component="li" key={file.key} sx={{ p: 1.5, borderRadius: 4 }}>
+                                    <Stack direction="row" spacing={1.5} alignItems="center">
+                                        <FileBadge entry={file} />
+                                        <Box sx={{ flex: 1, minWidth: 0 }}>
+                                            <Typography variant="body2" fontWeight={600} noWrap title={file.name}>
+                                                {file.name}
+                                            </Typography>
+                                            <FileStatus entry={file} />
+                                        </Box>
+                                        {file.upload && (
+                                            <Typography
+                                                variant="body2"
+                                                fontWeight={700}
+                                                sx={{ color: 'primary.dark', whiteSpace: 'nowrap' }}
+                                            >
+                                                {npr(
+                                                    itemCost(
+                                                        prices,
+                                                        paperSize,
+                                                        file.upload.page_count,
+                                                        mode === 'UNIFORM' ? uniform : file.settings,
+                                                    ),
+                                                )}
+                                            </Typography>
+                                        )}
+                                        <IconButton
+                                            size="small"
+                                            onClick={() => remove(file.key, setFiles)}
+                                            aria-label={`Remove ${file.name}`}
+                                            sx={{ color: 'text.disabled', '&:hover': { color: 'error.main' } }}
+                                        >
+                                            <CloseIcon fontSize="small" />
+                                        </IconButton>
+                                    </Stack>
+                                    {mode === 'PER_FILE' && file.upload && (
+                                        <>
+                                            <Divider sx={{ my: 1.5 }} />
+                                            <SettingsEditor
+                                                settings={file.settings}
+                                                onChange={(c) => updateFile(file.key, c)}
+                                            />
+                                        </>
                                     )}
-                                    <button
-                                        type="button"
-                                        onClick={() => remove(file.key, setFiles)}
-                                        className="text-sm text-stone-400 hover:text-red-600"
-                                        aria-label={`Remove ${file.name}`}
-                                    >
-                                        ✕
-                                    </button>
-                                </div>
-                                {mode === 'PER_FILE' && file.upload && (
-                                    <div className="mt-3 border-t border-stone-100 pt-3">
-                                        <SettingsEditor
-                                            settings={file.settings}
-                                            onChange={(c) => updateFile(file.key, c)}
-                                        />
-                                    </div>
-                                )}
-                            </li>
-                        ))}
-                    </ul>
+                                </Card>
+                            ))}
+                        </Stack>
+                    )}
                     <input
                         ref={fileInput}
                         type="file"
@@ -248,15 +300,15 @@ export default function Create({ shop, prices, photos_per_collage_sheet: perShee
                         hidden
                         onChange={(e) => add(e, setFiles)}
                     />
-                    <button
-                        type="button"
+                    <AddButton
+                        color="primary"
                         disabled={!open}
                         onClick={() => fileInput.current?.click()}
-                        className="mt-2 w-full rounded-2xl border-2 border-dashed border-ink-600/40 bg-white px-4 py-5 font-semibold text-ink-700 hover:border-ink-600 disabled:opacity-50"
+                        icon={<UploadFileOutlinedIcon />}
                     >
-                        + Add files
-                    </button>
-                    {errors.items && <p className="mt-2 text-sm text-red-600">{errors.items}</p>}
+                        Add files
+                    </AddButton>
+                    {errors.items && <ErrorText>{errors.items}</ErrorText>}
                 </Section>
 
                 <Section
@@ -265,47 +317,86 @@ export default function Create({ shop, prices, photos_per_collage_sheet: perShee
                     hint={`Put up to ${perSheet} photos together on one colour ${paperLabels[paperSize]} sheet. Great for passport-style and project photos.`}
                 >
                     {photos.length > 0 && (
-                        <div className="mb-3 rounded-2xl border border-stone-200 bg-white p-3">
-                            <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+                        <Card sx={{ mb: 1, p: 1.5, borderRadius: 4 }}>
+                            <Box
+                                sx={{
+                                    display: 'grid',
+                                    gridTemplateColumns: {
+                                        xs: 'repeat(4, minmax(0, 1fr))',
+                                        sm: 'repeat(6, minmax(0, 1fr))',
+                                    },
+                                    gap: 1,
+                                }}
+                            >
                                 {photos.map((photo) => (
-                                    <div
+                                    <Box
                                         key={photo.key}
-                                        className="relative aspect-square overflow-hidden rounded-lg bg-stone-100"
+                                        sx={{
+                                            position: 'relative',
+                                            aspectRatio: '1 / 1',
+                                            overflow: 'hidden',
+                                            borderRadius: 2,
+                                            bgcolor: 'grey.100',
+                                        }}
                                     >
                                         {photo.preview && (
-                                            <img src={photo.preview} alt="" className="size-full object-cover" />
+                                            <Box
+                                                component="img"
+                                                src={photo.preview}
+                                                alt=""
+                                                sx={{
+                                                    display: 'block',
+                                                    width: '100%',
+                                                    height: '100%',
+                                                    objectFit: 'cover',
+                                                }}
+                                            />
                                         )}
                                         {!photo.upload && !photo.error && (
-                                            <span className="absolute inset-0 grid place-items-center bg-white/60 text-xs">
-                                                …
-                                            </span>
+                                            <Overlay sx={{ bgcolor: 'rgba(255, 255, 255, 0.6)' }}>
+                                                <CircularProgress size={20} aria-label="Uploading" />
+                                            </Overlay>
                                         )}
                                         {photo.error && (
-                                            <span
+                                            <Overlay
                                                 title={photo.error}
-                                                className="absolute inset-0 grid place-items-center bg-red-50/90 text-xs text-red-700"
+                                                sx={{ bgcolor: 'rgba(254, 242, 242, 0.9)', color: 'error.dark' }}
                                             >
-                                                Failed
-                                            </span>
+                                                <Stack alignItems="center" spacing={0.25}>
+                                                    <ErrorOutlineIcon fontSize="small" />
+                                                    <Typography variant="caption" sx={{ lineHeight: 1 }}>
+                                                        Failed
+                                                    </Typography>
+                                                </Stack>
+                                            </Overlay>
                                         )}
-                                        <button
-                                            type="button"
+                                        <IconButton
+                                            size="small"
                                             onClick={() => remove(photo.key, setPhotos)}
-                                            className="absolute top-1 right-1 grid size-5 place-items-center rounded-full bg-black/60 text-[10px] text-white"
                                             aria-label="Remove photo"
+                                            sx={{
+                                                position: 'absolute',
+                                                top: 4,
+                                                right: 4,
+                                                p: 0.25,
+                                                color: 'common.white',
+                                                bgcolor: 'rgba(0, 0, 0, 0.6)',
+                                                '&:hover': { bgcolor: 'rgba(0, 0, 0, 0.75)' },
+                                            }}
                                         >
-                                            ✕
-                                        </button>
-                                    </div>
+                                            <CloseIcon sx={{ fontSize: 14 }} />
+                                        </IconButton>
+                                    </Box>
                                 ))}
-                            </div>
-                            <p className="mt-3 text-sm text-stone-600">
-                                {readyPhotos.length} photo{readyPhotos.length === 1 ? '' : 's'} on{' '}
-                                {collageSheets(readyPhotos.length, perSheet)} sheet
-                                {collageSheets(readyPhotos.length, perSheet) === 1 ? '' : 's'} ·{' '}
-                                <strong>{npr(collageCost(prices, paperSize, readyPhotos.length, perSheet))}</strong>
-                            </p>
-                        </div>
+                            </Box>
+                            <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+                                {readyPhotos.length} photo{readyPhotos.length === 1 ? '' : 's'} on {sheets} sheet
+                                {sheets === 1 ? '' : 's'} ·{' '}
+                                <Box component="strong" sx={{ color: 'text.primary' }}>
+                                    {npr(collageCost(prices, paperSize, readyPhotos.length, perSheet))}
+                                </Box>
+                            </Typography>
+                        </Card>
                     )}
                     <input
                         ref={photoInput}
@@ -315,126 +406,243 @@ export default function Create({ shop, prices, photos_per_collage_sheet: perShee
                         hidden
                         onChange={(e) => add(e, setPhotos)}
                     />
-                    <button
-                        type="button"
+                    <AddButton
+                        color="secondary"
                         disabled={!open}
                         onClick={() => photoInput.current?.click()}
-                        className="w-full rounded-2xl border-2 border-dashed border-saffron-400/60 bg-white px-4 py-4 font-semibold text-saffron-500 hover:border-saffron-500 disabled:opacity-50"
+                        icon={<AddPhotoAlternateOutlinedIcon />}
                     >
-                        + Add photos for a sheet
-                    </button>
-                    {errors.collage_upload_ids && (
-                        <p className="mt-2 text-sm text-red-600">{errors.collage_upload_ids}</p>
-                    )}
+                        Add photos for a sheet
+                    </AddButton>
+                    {errors.collage_upload_ids && <ErrorText>{errors.collage_upload_ids}</ErrorText>}
                 </Section>
 
                 <Section step={5} title="Your details" hint="The shop calls out your name when your prints are ready.">
-                    <div className="grid gap-3 rounded-2xl border border-stone-200 bg-white p-4">
-                        <Field label="Name" error={errors.customer_name}>
-                            <input
+                    <Card sx={{ p: 2, borderRadius: 4 }}>
+                        <Stack spacing={2}>
+                            <TextField
+                                label="Name"
                                 value={name}
                                 onChange={(e) => setName(e.target.value)}
-                                maxLength={100}
                                 required
-                                className="rounded-lg border border-stone-300 px-3 py-2"
+                                autoComplete="name"
+                                error={Boolean(errors.customer_name)}
+                                helperText={errors.customer_name}
+                                slotProps={{ htmlInput: { maxLength: 100 } }}
                             />
-                        </Field>
-                        <Field label="Phone (optional)" error={errors.customer_phone}>
-                            <input
+                            <TextField
+                                label="Phone (optional)"
+                                type="tel"
                                 value={phone}
                                 onChange={(e) => setPhone(e.target.value)}
-                                inputMode="tel"
-                                maxLength={20}
-                                className="rounded-lg border border-stone-300 px-3 py-2"
+                                autoComplete="tel"
+                                error={Boolean(errors.customer_phone)}
+                                helperText={errors.customer_phone}
+                                slotProps={{ htmlInput: { maxLength: 20, inputMode: 'tel' } }}
                             />
-                        </Field>
-                        <Field label="Note for the shop (optional)" error={errors.note}>
-                            <textarea
+                            <TextField
+                                label="Note for the shop (optional)"
                                 value={note}
                                 onChange={(e) => setNote(e.target.value)}
-                                maxLength={500}
-                                rows={2}
+                                multiline
+                                minRows={2}
                                 placeholder="e.g. print pages 1 to 5 only"
-                                className="rounded-lg border border-stone-300 px-3 py-2"
+                                error={Boolean(errors.note)}
+                                helperText={errors.note}
+                                slotProps={{ htmlInput: { maxLength: 500 } }}
                             />
-                        </Field>
-                    </div>
+                        </Stack>
+                    </Card>
                 </Section>
 
-                <div className="fixed inset-x-0 bottom-0 border-t border-stone-200 bg-white/95 backdrop-blur">
-                    <div className="mx-auto flex max-w-2xl items-center gap-4 px-4 py-3">
-                        <div className="flex-1">
-                            <p className="text-xs text-stone-500">Estimated total · pay at the counter</p>
-                            <p className="text-xl font-bold text-ink-800">{npr(total)}</p>
-                        </div>
-                        <button
-                            type="submit"
-                            disabled={!canSend}
-                            className="rounded-xl bg-ink-700 px-5 py-3 font-semibold text-white disabled:opacity-50"
-                        >
-                            {uploading ? 'Uploading…' : sending ? 'Sending…' : 'Send to shop'}
-                        </button>
-                    </div>
-                </div>
-            </form>
+                <Paper
+                    square
+                    elevation={0}
+                    sx={{
+                        position: 'fixed',
+                        insetInline: 0,
+                        bottom: 0,
+                        zIndex: 'appBar',
+                        borderTop: 1,
+                        borderColor: 'divider',
+                        bgcolor: 'rgba(255, 255, 255, 0.95)',
+                        backdropFilter: 'blur(8px)',
+                        boxShadow: '0 -4px 16px rgba(28, 25, 23, 0.06)',
+                        pb: 'env(safe-area-inset-bottom)',
+                    }}
+                >
+                    <Container maxWidth="sm">
+                        <Stack direction="row" spacing={2} alignItems="center" sx={{ py: 1.5 }}>
+                            <Box sx={{ flex: 1, minWidth: 0 }}>
+                                <Typography variant="caption" color="text.secondary" component="p" noWrap>
+                                    Estimated total · pay at the counter
+                                </Typography>
+                                <Typography
+                                    sx={{ fontSize: 22, fontWeight: 700, lineHeight: 1.2, color: 'primary.dark' }}
+                                >
+                                    {npr(total)}
+                                </Typography>
+                            </Box>
+                            <Button
+                                type="submit"
+                                variant="contained"
+                                size="large"
+                                disabled={!canSend}
+                                endIcon={
+                                    uploading || sending ? <CircularProgress size={16} color="inherit" /> : <SendIcon />
+                                }
+                                sx={{ flexShrink: 0, px: 2.5, py: 1.25, borderRadius: 3 }}
+                            >
+                                {uploading ? 'Uploading…' : sending ? 'Sending…' : 'Send to shop'}
+                            </Button>
+                        </Stack>
+                    </Container>
+                </Paper>
+            </Stack>
         </PublicLayout>
     );
 }
 
-function Section({
-    step,
-    title,
-    hint,
-    children,
-}: {
-    step: number;
-    title: string;
-    hint?: string;
-    children: React.ReactNode;
-}) {
+function Section({ step, title, hint, children }: { step: number; title: string; hint?: string; children: ReactNode }) {
     return (
-        <section>
-            <h2 className="flex items-center gap-2 font-semibold">
-                <span className="grid size-6 place-items-center rounded-full bg-ink-700 text-xs text-white">
+        <Box component="section">
+            <Stack direction="row" spacing={1.25} alignItems="center">
+                <Box
+                    sx={{
+                        display: 'grid',
+                        placeItems: 'center',
+                        width: 26,
+                        height: 26,
+                        flexShrink: 0,
+                        borderRadius: '50%',
+                        bgcolor: 'primary.main',
+                        color: 'primary.contrastText',
+                        fontSize: 13,
+                        fontWeight: 700,
+                    }}
+                >
                     {step}
-                </span>
-                {title}
-            </h2>
-            {hint && <p className="mt-1 text-sm text-stone-500">{hint}</p>}
-            <div className="mt-3">{children}</div>
-        </section>
+                </Box>
+                <Typography component="h2" variant="h6" sx={{ fontSize: 17, lineHeight: 1.3 }}>
+                    {title}
+                </Typography>
+            </Stack>
+            {hint && (
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
+                    {hint}
+                </Typography>
+            )}
+            <Box sx={{ mt: 1.5 }}>{children}</Box>
+        </Box>
     );
 }
 
-function Field({ label, error, children }: { label: string; error?: string; children: React.ReactNode }) {
+function AddButton({
+    color,
+    disabled,
+    onClick,
+    icon,
+    children,
+}: {
+    color: 'primary' | 'secondary';
+    disabled: boolean;
+    onClick: () => void;
+    icon: ReactNode;
+    children: ReactNode;
+}) {
     return (
-        <label className="grid gap-1 text-sm font-medium">
-            {label}
+        <Button
+            fullWidth
+            variant="outlined"
+            color={color}
+            disabled={disabled}
+            onClick={onClick}
+            startIcon={icon}
+            sx={{
+                py: 2,
+                borderRadius: 4,
+                borderWidth: 2,
+                borderStyle: 'dashed',
+                bgcolor: 'background.paper',
+                fontSize: 15,
+                color: color === 'secondary' ? '#b86f05' : undefined,
+                '&:hover': { borderWidth: 2, borderStyle: 'dashed' },
+                '&.Mui-disabled': { borderWidth: 2, borderStyle: 'dashed' },
+            }}
+        >
             {children}
-            {error && <span className="text-xs font-normal text-red-600">{error}</span>}
-        </label>
+        </Button>
+    );
+}
+
+function ErrorText({ children }: { children: ReactNode }) {
+    return (
+        <Typography variant="body2" color="error" sx={{ mt: 1 }}>
+            {children}
+        </Typography>
+    );
+}
+
+function Overlay({ children, title, sx }: { children: ReactNode; title?: string; sx?: object }) {
+    return (
+        <Box title={title} sx={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', ...sx }}>
+            {children}
+        </Box>
     );
 }
 
 function FileBadge({ entry }: { entry: FileEntry }) {
     if (entry.preview) {
-        return <img src={entry.preview} alt="" className="size-10 rounded-lg object-cover" />;
+        return (
+            <Box
+                component="img"
+                src={entry.preview}
+                alt=""
+                sx={{ width: 44, height: 44, flexShrink: 0, borderRadius: 2, objectFit: 'cover' }}
+            />
+        );
     }
     return (
-        <span className="grid size-10 place-items-center rounded-lg bg-red-50 text-[10px] font-bold text-red-700">
-            PDF
-        </span>
+        <Box
+            sx={{
+                display: 'grid',
+                placeItems: 'center',
+                width: 44,
+                height: 44,
+                flexShrink: 0,
+                borderRadius: 2,
+                bgcolor: '#fef2f2',
+                color: '#b91c1c',
+            }}
+        >
+            <PictureAsPdfOutlinedIcon />
+        </Box>
     );
 }
 
 function FileStatus({ entry }: { entry: FileEntry }) {
-    if (entry.error) return <p className="text-xs text-red-600">{entry.error}</p>;
-    if (!entry.upload) return <p className="text-xs text-stone-500">Uploading…</p>;
+    if (entry.error) {
+        return (
+            <Typography variant="caption" color="error" component="p">
+                {entry.error}
+            </Typography>
+        );
+    }
+    if (!entry.upload) {
+        return (
+            <Box sx={{ pt: 0.5 }}>
+                <Typography variant="caption" color="text.secondary" component="p">
+                    Uploading…
+                </Typography>
+                <LinearProgress sx={{ mt: 0.5, height: 4, borderRadius: 2 }} />
+            </Box>
+        );
+    }
     const pages = entry.upload.page_count;
     return (
-        <p className="text-xs text-stone-500">
+        <Typography variant="caption" color="text.secondary" component="p">
             {pages} page{pages === 1 ? '' : 's'}
-        </p>
+        </Typography>
     );
 }
 
@@ -446,8 +654,8 @@ function SettingsEditor({
     onChange: (change: Partial<PrintSettings>) => void;
 }) {
     return (
-        <div className="grid gap-3">
-            <div className="grid grid-cols-2 gap-2">
+        <Stack spacing={1.5}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
                 {(['BW', 'COLOR'] as ColorMode[]).map((c) => (
                     <Choice
                         key={c}
@@ -456,8 +664,8 @@ function SettingsEditor({
                         title={colorLabels[c]}
                     />
                 ))}
-            </div>
-            <div className="grid grid-cols-2 gap-2">
+            </Box>
+            <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
                 {(['SINGLE', 'DOUBLE'] as Sides[]).map((s) => (
                     <Choice
                         key={s}
@@ -466,34 +674,29 @@ function SettingsEditor({
                         title={sidesLabels[s]}
                     />
                 ))}
-            </div>
-            <div className="flex flex-wrap items-center gap-3 text-sm">
-                <label className="flex items-center gap-2">
-                    Copies
-                    <input
-                        type="number"
-                        min={1}
-                        max={500}
-                        value={settings.copies}
-                        onChange={(e) => onChange({ copies: Math.min(500, Math.max(1, Number(e.target.value) || 1)) })}
-                        className="w-20 rounded-lg border border-stone-300 px-2 py-1.5"
-                    />
-                </label>
-                <label className="flex items-center gap-2">
-                    Binding
-                    <select
-                        value={settings.binding}
-                        onChange={(e) => onChange({ binding: e.target.value as Binding })}
-                        className="rounded-lg border border-stone-300 px-2 py-1.5"
-                    >
-                        {(Object.keys(bindingLabels) as Binding[]).map((b) => (
-                            <option key={b} value={b}>
-                                {bindingLabels[b]}
-                            </option>
-                        ))}
-                    </select>
-                </label>
-            </div>
-        </div>
+            </Box>
+            <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1, pt: 0.5 }}>
+                <TextField
+                    label="Copies"
+                    type="number"
+                    value={settings.copies}
+                    onChange={(e) => onChange({ copies: Math.min(500, Math.max(1, Number(e.target.value) || 1)) })}
+                    slotProps={{ htmlInput: { min: 1, max: 500, inputMode: 'numeric' } }}
+                />
+                <TextField
+                    select
+                    label="Binding"
+                    value={settings.binding}
+                    onChange={(e) => onChange({ binding: e.target.value as Binding })}
+                    slotProps={{ select: { native: true } }}
+                >
+                    {(Object.keys(bindingLabels) as Binding[]).map((b) => (
+                        <option key={b} value={b}>
+                            {bindingLabels[b]}
+                        </option>
+                    ))}
+                </TextField>
+            </Box>
+        </Stack>
     );
 }

@@ -28,7 +28,7 @@ The product and technical plan, including the roadmap, is in [docs/PLAN.md](docs
 ## Tech stack
 
 - [Laravel for Go](https://laravel.com/go/docs) (beta), Go 1.27
-- [Inertia](https://inertiajs.com) v3, React 19, TypeScript, Tailwind CSS v4, built with Vite Plus
+- [Inertia](https://inertiajs.com) v3, React 19, TypeScript, [MUI](https://mui.com) (Material UI) v7, built with Vite Plus
 - PostgreSQL 16
 - [pdfcpu](https://github.com/pdfcpu/pdfcpu) for PDF page counting
 - Docker Compose with nginx for deployment

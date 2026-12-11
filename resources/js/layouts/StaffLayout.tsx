@@ -1,4 +1,14 @@
-import { Link, router, usePage } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
+import LogoutIcon from '@mui/icons-material/Logout';
+import Alert from '@mui/material/Alert';
+import AppBar from '@mui/material/AppBar';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Container from '@mui/material/Container';
+import Snackbar from '@mui/material/Snackbar';
+import Toolbar from '@mui/material/Toolbar';
+import Typography from '@mui/material/Typography';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import Logo from '@/components/Logo';
@@ -10,46 +20,72 @@ interface SharedProps {
 
 export default function StaffLayout({ children, shopName }: { children: ReactNode; shopName: string }) {
     const { props, flash, url } = usePage<SharedProps>();
-    const toast = flash?.toast;
+    const toast = typeof flash?.toast === 'string' ? flash.toast : null;
+    const [open, setOpen] = useState(false);
 
-    const tab = (href: string, label: string) => (
-        <Link
-            href={href}
-            className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
-                url === href || url.startsWith(href + '?')
-                    ? 'bg-ink-700 text-white'
-                    : 'text-stone-600 hover:bg-stone-100'
-            }`}
-        >
-            {label}
-        </Link>
-    );
+    useEffect(() => setOpen(toast !== null), [toast, flash]);
+
+    const tab = (href: string, label: string) => {
+        const active = url === href || url.startsWith(href + '?');
+        return (
+            <Button
+                href={href}
+                onClick={(event) => {
+                    event.preventDefault();
+                    router.visit(href);
+                }}
+                variant={active ? 'contained' : 'text'}
+                color={active ? 'primary' : 'inherit'}
+                size="small"
+            >
+                {label}
+            </Button>
+        );
+    };
 
     return (
-        <div className="min-h-screen bg-paper text-stone-900">
-            <header className="no-print border-b border-stone-200 bg-white">
-                <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-3">
-                    <Logo className="text-ink-800" />
-                    <span className="text-sm text-stone-500">{shopName}</span>
-                    <nav className="ml-auto flex items-center gap-1">
-                        {tab('/staff', 'Print queue')}
-                        {props.auth?.role === 'owner' && tab('/staff/settings', 'Prices & QR')}
-                        <button
-                            type="button"
-                            onClick={() => router.post('/staff/logout')}
-                            className="rounded-lg px-3 py-1.5 text-sm text-stone-500 hover:bg-stone-100"
-                        >
-                            Log out
-                        </button>
-                    </nav>
-                </div>
-            </header>
-            {typeof toast === 'string' && (
-                <div role="status" className="mx-auto mt-3 max-w-7xl px-4">
-                    <div className="rounded-lg bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{toast}</div>
-                </div>
-            )}
-            <main className="mx-auto max-w-7xl px-4 py-6">{children}</main>
-        </div>
+        <Box sx={{ minHeight: '100vh', bgcolor: 'background.default' }}>
+            <AppBar
+                className="no-print"
+                position="sticky"
+                color="inherit"
+                elevation={0}
+                sx={{ borderBottom: 1, borderColor: 'divider' }}
+            >
+                <Container maxWidth="xl">
+                    <Toolbar disableGutters sx={{ gap: 2, flexWrap: 'wrap', py: 1 }}>
+                        <Logo />
+                        <Typography variant="body2" color="text.secondary" noWrap>
+                            {shopName}
+                        </Typography>
+                        <Box sx={{ ml: 'auto', display: 'flex', gap: 1, alignItems: 'center' }}>
+                            {tab('/staff', 'Print queue')}
+                            {props.auth?.role === 'owner' && tab('/staff/settings', 'Prices & QR')}
+                            <Button
+                                size="small"
+                                color="inherit"
+                                startIcon={<LogoutIcon />}
+                                onClick={() => router.post('/staff/logout')}
+                            >
+                                Log out
+                            </Button>
+                        </Box>
+                    </Toolbar>
+                </Container>
+            </AppBar>
+            <Container maxWidth="xl" sx={{ py: 3 }}>
+                {children}
+            </Container>
+            <Snackbar
+                open={open}
+                autoHideDuration={3000}
+                onClose={() => setOpen(false)}
+                anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+            >
+                <Alert severity="success" variant="filled" onClose={() => setOpen(false)}>
+                    {toast}
+                </Alert>
+            </Snackbar>
+        </Box>
     );
 }

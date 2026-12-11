@@ -1,20 +1,33 @@
 import { Link } from '@inertiajs/react';
+import AppBar from '@mui/material/AppBar';
+import Box from '@mui/material/Box';
+import Container from '@mui/material/Container';
+import Toolbar from '@mui/material/Toolbar';
+import Typography from '@mui/material/Typography';
 import type { ReactNode } from 'react';
 
 import Logo from '@/components/Logo';
 
 export default function PublicLayout({ children, title }: { children: ReactNode; title?: ReactNode }) {
     return (
-        <div className="min-h-screen bg-paper text-stone-900">
-            <header className="border-b border-stone-200 bg-white/80 backdrop-blur">
-                <div className="mx-auto flex max-w-2xl items-center justify-between px-4 py-3">
-                    <Link href="/" className="text-ink-800">
-                        <Logo />
-                    </Link>
-                    {title && <span className="truncate text-sm text-stone-500">{title}</span>}
-                </div>
-            </header>
-            <main className="mx-auto max-w-2xl px-4 py-6">{children}</main>
-        </div>
+        <Box sx={{ minHeight: '100vh', bgcolor: 'background.default' }}>
+            <AppBar position="sticky" color="inherit" elevation={0} sx={{ borderBottom: 1, borderColor: 'divider' }}>
+                <Container maxWidth="sm">
+                    <Toolbar disableGutters sx={{ justifyContent: 'space-between', gap: 2 }}>
+                        <Link href="/" style={{ textDecoration: 'none' }}>
+                            <Logo />
+                        </Link>
+                        {title && (
+                            <Typography variant="body2" color="text.secondary" noWrap>
+                                {title}
+                            </Typography>
+                        )}
+                    </Toolbar>
+                </Container>
+            </AppBar>
+            <Container maxWidth="sm" sx={{ py: 3 }}>
+                {children}
+            </Container>
+        </Box>
     );
 }

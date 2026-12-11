@@ -1,4 +1,18 @@
 import { Head, Link, usePoll } from '@inertiajs/react';
+import type { InertiaLinkProps } from '@inertiajs/react';
+import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
+import PhotoLibraryOutlinedIcon from '@mui/icons-material/PhotoLibraryOutlined';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Card from '@mui/material/Card';
+import CardContent from '@mui/material/CardContent';
+import Divider from '@mui/material/Divider';
+import Stack from '@mui/material/Stack';
+import Step from '@mui/material/Step';
+import StepLabel from '@mui/material/StepLabel';
+import Stepper from '@mui/material/Stepper';
+import Typography from '@mui/material/Typography';
+import type { AnchorHTMLAttributes, ReactNode, Ref } from 'react';
 
 import StatusPill from '@/components/StatusPill';
 import PublicLayout from '@/layouts/PublicLayout';
@@ -6,6 +20,12 @@ import { bindingLabels, colorLabels, npr, paperLabels, sidesLabels } from '@/lib
 import type { Order, OrderStatus } from '@/types';
 
 const steps: OrderStatus[] = ['PENDING', 'PRINTING', 'READY', 'COLLECTED'];
+const stepLabels: Partial<Record<OrderStatus, string>> = {
+    PENDING: 'Received',
+    PRINTING: 'Printing',
+    READY: 'Ready',
+    COLLECTED: 'Collected',
+};
 const messages: Record<OrderStatus, string> = {
     PENDING: 'The shop has your order and will start printing soon.',
     PRINTING: 'Your files are being printed now.',
@@ -21,82 +41,169 @@ export default function Show({ order }: { order: Order }) {
     const documents = (order.items ?? []).filter((i) => i.kind === 'document');
     const photos = (order.items ?? []).filter((i) => i.kind === 'collage_photo');
     const current = steps.indexOf(order.status);
+    // Every step up to the current one is done; once collected, the whole run is complete.
+    const activeStep = order.status === 'COLLECTED' ? steps.length : current;
 
     return (
         <PublicLayout title={order.shop?.name}>
             <Head title={`Order ${order.code}`} />
-            <section className="rounded-3xl bg-white p-6 text-center shadow-sm ring-1 ring-stone-200">
-                <p className="text-sm text-stone-500">Your order code</p>
-                <p className="mt-1 font-mono text-5xl font-bold tracking-widest text-ink-800">{order.code}</p>
-                <div className="mt-3 flex justify-center">
-                    <StatusPill status={order.status} />
-                </div>
-                <p className="mt-3 text-stone-700">{messages[order.status]}</p>
-                {order.status !== 'CANCELLED' && (
-                    <ol className="mt-5 grid grid-cols-4 gap-1 text-[11px] text-stone-500">
-                        {steps.map((step, i) => (
-                            <li key={step} className="grid gap-1">
-                                <span
-                                    className={`h-1.5 rounded-full ${i <= current ? 'bg-ink-600' : 'bg-stone-200'}`}
-                                />
-                                {step === 'PENDING'
-                                    ? 'Received'
-                                    : step === 'READY'
-                                      ? 'Ready'
-                                      : step.charAt(0) + step.slice(1).toLowerCase()}
-                            </li>
-                        ))}
-                    </ol>
-                )}
-            </section>
-
-            <section className="mt-6 rounded-2xl border border-stone-200 bg-white p-5">
-                <h2 className="font-semibold">What you sent</h2>
-                <p className="text-sm text-stone-500">{paperLabels[order.paper_size]} paper</p>
-                <ul className="mt-3 divide-y divide-stone-100">
-                    {documents.map((item) => (
-                        <li key={item.id} className="flex items-start justify-between gap-3 py-2 text-sm">
-                            <span className="min-w-0">
-                                <span className="block truncate font-medium">{item.upload?.original_name}</span>
-                                <span className="text-stone-500">
-                                    {item.page_count} pages × {item.copies} · {colorLabels[item.color_mode]} ·{' '}
-                                    {sidesLabels[item.sides]}
-                                    {item.binding !== 'NONE' && ` · ${bindingLabels[item.binding]}`}
-                                </span>
-                            </span>
-                            <span className="font-medium">{npr(item.subtotal_paisa)}</span>
-                        </li>
-                    ))}
-                    {photos.length > 0 && (
-                        <li className="flex justify-between gap-3 py-2 text-sm">
-                            <span>
-                                <span className="block font-medium">Photo sheet</span>
-                                <span className="text-stone-500">
-                                    {photos.length} photos on {order.collage_sheets} colour sheet
-                                    {order.collage_sheets === 1 ? '' : 's'}
-                                </span>
-                            </span>
-                            <span className="font-medium">{npr(order.collage_paisa)}</span>
-                        </li>
+            <Card
+                component="section"
+                sx={{
+                    borderRadius: 6,
+                    textAlign: 'center',
+                    borderTop: 4,
+                    borderTopColor: order.status === 'READY' ? 'success.main' : 'primary.main',
+                }}
+            >
+                <CardContent sx={{ px: { xs: 2, sm: 4 }, pt: 3, pb: '24px !important' }}>
+                    <Typography variant="body2" color="text.secondary">
+                        Your order code
+                    </Typography>
+                    <Typography
+                        sx={{
+                            mt: 0.5,
+                            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                            fontSize: { xs: 44, sm: 52 },
+                            fontWeight: 700,
+                            letterSpacing: '0.12em',
+                            lineHeight: 1.1,
+                            color: 'primary.dark',
+                            wordBreak: 'break-all',
+                        }}
+                    >
+                        {order.code}
+                    </Typography>
+                    <Box sx={{ mt: 1.5 }}>
+                        <StatusPill status={order.status} />
+                    </Box>
+                    <Typography sx={{ mt: 1.5, color: 'text.primary' }}>{messages[order.status]}</Typography>
+                    {order.status !== 'CANCELLED' && (
+                        <Stepper
+                            activeStep={activeStep}
+                            alternativeLabel
+                            sx={{
+                                mt: 3,
+                                mx: { xs: -1, sm: 0 },
+                                '& .MuiStepLabel-label': { fontSize: 12, mt: '6px !important' },
+                            }}
+                        >
+                            {steps.map((step) => (
+                                <Step key={step}>
+                                    <StepLabel>{stepLabels[step]}</StepLabel>
+                                </Step>
+                            ))}
+                        </Stepper>
                     )}
-                </ul>
-                <div className="mt-3 flex items-center justify-between border-t border-stone-200 pt-3">
-                    <span className="font-semibold">Total</span>
-                    <span className="text-lg font-bold text-ink-800">{npr(order.total_paisa)}</span>
-                </div>
-                <p className="mt-1 text-right text-xs text-stone-500">
-                    {order.payment_status === 'PAID' ? 'Paid at the counter' : 'Pay at the counter when you collect'}
-                </p>
-            </section>
+                </CardContent>
+            </Card>
 
-            <p className="mt-6 text-center text-sm text-stone-500">
-                Keep this page open or bookmark it to follow your order.{' '}
+            <Card component="section" sx={{ mt: 3, borderRadius: 4 }}>
+                <CardContent sx={{ p: { xs: 2, sm: 3 }, pb: '16px !important' }}>
+                    <Typography component="h2" variant="h6" sx={{ fontSize: 17 }}>
+                        What you sent
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary">
+                        {paperLabels[order.paper_size]} paper
+                    </Typography>
+                    <Stack
+                        component="ul"
+                        divider={<Divider component="li" />}
+                        sx={{ listStyle: 'none', p: 0, mt: 1.5 }}
+                    >
+                        {documents.map((item) => (
+                            <ItemRow
+                                key={item.id}
+                                icon={<DescriptionOutlinedIcon fontSize="small" />}
+                                title={item.upload?.original_name}
+                                detail={
+                                    <>
+                                        {item.page_count} pages × {item.copies} · {colorLabels[item.color_mode]} ·{' '}
+                                        {sidesLabels[item.sides]}
+                                        {item.binding !== 'NONE' && ` · ${bindingLabels[item.binding]}`}
+                                    </>
+                                }
+                                amount={npr(item.subtotal_paisa)}
+                            />
+                        ))}
+                        {photos.length > 0 && (
+                            <ItemRow
+                                icon={<PhotoLibraryOutlinedIcon fontSize="small" />}
+                                title="Photo sheet"
+                                detail={
+                                    <>
+                                        {photos.length} photos on {order.collage_sheets} colour sheet
+                                        {order.collage_sheets === 1 ? '' : 's'}
+                                    </>
+                                }
+                                amount={npr(order.collage_paisa)}
+                            />
+                        )}
+                    </Stack>
+                    <Divider sx={{ mt: 1 }} />
+                    <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ pt: 1.5 }}>
+                        <Typography fontWeight={600}>Total</Typography>
+                        <Typography variant="h6" sx={{ fontWeight: 700, color: 'primary.dark' }}>
+                            {npr(order.total_paisa)}
+                        </Typography>
+                    </Stack>
+                    <Typography
+                        variant="caption"
+                        component="p"
+                        align="right"
+                        sx={{ color: order.payment_status === 'PAID' ? 'success.main' : 'text.secondary' }}
+                    >
+                        {order.payment_status === 'PAID'
+                            ? 'Paid at the counter'
+                            : 'Pay at the counter when you collect'}
+                    </Typography>
+                </CardContent>
+            </Card>
+
+            <Stack spacing={1.5} alignItems="center" sx={{ mt: 3 }}>
+                <Typography variant="body2" color="text.secondary" align="center">
+                    Keep this page open or bookmark it to follow your order.
+                </Typography>
                 {order.shop && (
-                    <Link href={`/s/${order.shop.slug}`} className="font-medium text-ink-700 underline">
+                    <Button component={RouterLink} href={`/s/${order.shop.slug}`} variant="outlined">
                         Send more files
-                    </Link>
+                    </Button>
                 )}
-            </p>
+            </Stack>
         </PublicLayout>
     );
+}
+
+function ItemRow({
+    icon,
+    title,
+    detail,
+    amount,
+}: {
+    icon: ReactNode;
+    title: ReactNode;
+    detail: ReactNode;
+    amount: string;
+}) {
+    return (
+        <Stack component="li" direction="row" spacing={1.5} alignItems="flex-start" sx={{ py: 1.25 }}>
+            <Box sx={{ color: 'text.secondary', pt: 0.25, display: 'flex' }}>{icon}</Box>
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Typography variant="body2" fontWeight={600} noWrap>
+                    {title}
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                    {detail}
+                </Typography>
+            </Box>
+            <Typography variant="body2" fontWeight={600} sx={{ whiteSpace: 'nowrap' }}>
+                {amount}
+            </Typography>
+        </Stack>
+    );
+}
+
+// Lets MUI components render an Inertia <Link> (client-side visit) through their `component` prop.
+function RouterLink(props: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; ref?: Ref<HTMLAnchorElement> }) {
+    return <Link {...(props as InertiaLinkProps)} />;
 }

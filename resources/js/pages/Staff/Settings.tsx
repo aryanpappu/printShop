@@ -1,6 +1,26 @@
 import { Head, useForm } from '@inertiajs/react';
+import PrintIcon from '@mui/icons-material/Print';
+import SaveIcon from '@mui/icons-material/Save';
+import Alert from '@mui/material/Alert';
+import AlertTitle from '@mui/material/AlertTitle';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Card from '@mui/material/Card';
+import CardContent from '@mui/material/CardContent';
+import FormControlLabel from '@mui/material/FormControlLabel';
+import InputAdornment from '@mui/material/InputAdornment';
+import Stack from '@mui/material/Stack';
+import Switch from '@mui/material/Switch';
+import Table from '@mui/material/Table';
+import TableBody from '@mui/material/TableBody';
+import TableCell from '@mui/material/TableCell';
+import TableContainer from '@mui/material/TableContainer';
+import TableHead from '@mui/material/TableHead';
+import TableRow from '@mui/material/TableRow';
+import TextField from '@mui/material/TextField';
+import Typography from '@mui/material/Typography';
 import { QRCodeSVG } from 'qrcode.react';
-import type { FormEvent } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 
 import StaffLayout from '@/layouts/StaffLayout';
 import { bindingLabels, colorLabels, paperLabels, sidesLabels } from '@/lib/format';
@@ -81,61 +101,111 @@ export default function Settings({ shop, prices }: Props) {
     return (
         <StaffLayout shopName={shop.name}>
             <Head title="Prices & QR code" />
-            <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
-                <form onSubmit={submit} className="no-print grid gap-6">
+
+            <Box className="no-print" sx={{ mb: 2.5 }}>
+                <Typography variant="h5" component="h1">
+                    Prices &amp; QR code
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                    Set what you charge and print the poster customers scan to order.
+                </Typography>
+            </Box>
+
+            <Box
+                sx={{
+                    display: 'grid',
+                    gap: 3,
+                    gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) 340px' },
+                    alignItems: 'start',
+                }}
+            >
+                <Box component="form" onSubmit={submit} className="no-print" sx={{ display: 'grid', gap: 3 }}>
                     {errorList.length > 0 && (
-                        <ul className="rounded-lg bg-red-50 px-4 py-2 text-sm text-red-700">
-                            {errorList.map((error) => (
-                                <li key={error}>{error}</li>
-                            ))}
-                        </ul>
+                        <Alert severity="error">
+                            <AlertTitle>Please fix the following</AlertTitle>
+                            <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
+                                {errorList.map((error) => (
+                                    <li key={error}>{error}</li>
+                                ))}
+                            </Box>
+                        </Alert>
                     )}
 
-                    <section className="grid gap-3 rounded-2xl border border-stone-200 bg-white p-5">
-                        <h2 className="font-semibold">Shop details</h2>
-                        <Input
-                            label="Shop name"
-                            value={form.data.name}
-                            onChange={(v) => form.setData('name', v)}
-                            required
-                        />
-                        <Input label="Address" value={form.data.address} onChange={(v) => form.setData('address', v)} />
-                        <Input label="Phone" value={form.data.phone} onChange={(v) => form.setData('phone', v)} />
-                        <label className="flex items-center gap-2 text-sm font-medium">
-                            <input
-                                type="checkbox"
-                                checked={form.data.accepting_orders}
-                                onChange={(e) => form.setData('accepting_orders', e.target.checked)}
+                    <Section title="Shop details">
+                        <Stack spacing={2}>
+                            <TextField
+                                label="Shop name"
+                                value={form.data.name}
+                                onChange={(e) => form.setData('name', e.target.value)}
+                                error={Boolean(form.errors.name)}
+                                required
                             />
-                            Take online orders
-                        </label>
-                    </section>
+                            <TextField
+                                label="Address"
+                                value={form.data.address}
+                                onChange={(e) => form.setData('address', e.target.value)}
+                                error={Boolean(form.errors.address)}
+                            />
+                            <TextField
+                                label="Phone"
+                                type="tel"
+                                value={form.data.phone}
+                                onChange={(e) => form.setData('phone', e.target.value)}
+                                error={Boolean(form.errors.phone)}
+                            />
+                            <Box>
+                                <FormControlLabel
+                                    control={
+                                        <Switch
+                                            checked={form.data.accepting_orders}
+                                            onChange={(e) => form.setData('accepting_orders', e.target.checked)}
+                                        />
+                                    }
+                                    label="Take online orders"
+                                    slotProps={{ typography: { sx: { fontWeight: 600 } } }}
+                                />
+                                <Typography variant="caption" color="text.secondary" component="p" sx={{ ml: 6 }}>
+                                    {form.data.accepting_orders
+                                        ? 'Customers can send print jobs by scanning your QR code.'
+                                        : 'Customers who scan your QR code see that you are not taking orders.'}
+                                </Typography>
+                            </Box>
+                        </Stack>
+                    </Section>
 
-                    <section className="rounded-2xl border border-stone-200 bg-white p-5">
-                        <h2 className="font-semibold">Price per page (Rs)</h2>
-                        <p className="text-sm text-stone-500">Leave a box empty if you don't offer that option.</p>
-                        <div className="mt-3 overflow-x-auto">
-                            <table className="w-full text-sm">
-                                <thead>
-                                    <tr className="text-left text-stone-500">
-                                        <th className="py-2 pr-3 font-medium">Paper</th>
+                    <Section title="Price per page (Rs)" subtitle="Leave a box empty if you don't offer that option.">
+                        <TableContainer sx={{ mx: -1 }}>
+                            <Table size="small" sx={{ minWidth: 620 }}>
+                                <TableHead>
+                                    <TableRow>
+                                        <TableCell sx={{ color: 'text.secondary', fontWeight: 600 }}>Paper</TableCell>
                                         {combos.map((c) => (
-                                            <th key={`${c.color_mode}${c.sides}`} className="py-2 pr-3 font-medium">
+                                            <TableCell
+                                                key={`${c.color_mode}${c.sides}`}
+                                                sx={{ color: 'text.secondary', fontWeight: 600, lineHeight: 1.3 }}
+                                            >
                                                 {colorLabels[c.color_mode]}
-                                                <br />
-                                                <span className="font-normal">{sidesLabels[c.sides]}</span>
-                                            </th>
+                                                <Typography
+                                                    variant="caption"
+                                                    component="span"
+                                                    sx={{ display: 'block', fontWeight: 400 }}
+                                                >
+                                                    {sidesLabels[c.sides]}
+                                                </Typography>
+                                            </TableCell>
                                         ))}
-                                    </tr>
-                                </thead>
-                                <tbody>
+                                    </TableRow>
+                                </TableHead>
+                                <TableBody>
                                     {sizes.map((size) => (
-                                        <tr key={size} className="border-t border-stone-100">
-                                            <td className="py-2 pr-3 font-semibold">{paperLabels[size]}</td>
+                                        <TableRow key={size} sx={{ '&:last-child td': { borderBottom: 0 } }}>
+                                            <TableCell component="th" scope="row" sx={{ fontWeight: 700 }}>
+                                                {paperLabels[size]}
+                                            </TableCell>
                                             {combos.map((c) => {
                                                 const key = `${size}.${c.color_mode}.${c.sides}`;
                                                 return (
-                                                    <td key={key} className="py-2 pr-3">
+                                                    <TableCell key={key} sx={{ py: 1 }}>
                                                         <MoneyInput
                                                             label={`${paperLabels[size]} ${colorLabels[c.color_mode]} ${sidesLabels[c.sides]}`}
                                                             value={form.data.pageGrid[key]}
@@ -146,114 +216,171 @@ export default function Settings({ shop, prices }: Props) {
                                                                 })
                                                             }
                                                         />
-                                                    </td>
+                                                    </TableCell>
                                                 );
                                             })}
-                                        </tr>
+                                        </TableRow>
                                     ))}
-                                </tbody>
-                            </table>
-                        </div>
-                    </section>
+                                </TableBody>
+                            </Table>
+                        </TableContainer>
+                    </Section>
 
-                    <section className="grid gap-3 rounded-2xl border border-stone-200 bg-white p-5">
-                        <h2 className="font-semibold">Binding (Rs per copy) and photo sheet</h2>
-                        <div className="grid gap-3 sm:grid-cols-4">
-                            {bindings.map((b) => (
-                                <label key={b} className="grid gap-1 text-sm font-medium">
-                                    {bindingLabels[b]}
-                                    <MoneyInput
-                                        label={bindingLabels[b]}
-                                        value={form.data.bindingGrid[b]}
-                                        onChange={(v) =>
-                                            form.setData('bindingGrid', { ...form.data.bindingGrid, [b]: v })
-                                        }
-                                    />
-                                </label>
-                            ))}
-                            <label className="grid gap-1 text-sm font-medium">
-                                Photo sheet fee
-                                <MoneyInput
-                                    label="Photo sheet fee"
-                                    value={form.data.collage_sheet_fee}
-                                    onChange={(v) => form.setData('collage_sheet_fee', v)}
-                                />
-                            </label>
-                        </div>
-                        <p className="text-xs text-stone-500">
-                            A photo sheet costs the colour single-sided page price plus this fee, per sheet.
-                        </p>
-                    </section>
-
-                    <div>
-                        <button
-                            type="submit"
-                            disabled={form.processing}
-                            className="rounded-lg bg-ink-700 px-5 py-2.5 font-semibold text-white disabled:opacity-60"
-                        >
-                            Save changes
-                        </button>
-                    </div>
-                </form>
-
-                <aside className="h-fit rounded-2xl border border-stone-200 bg-white p-6 text-center print:border-0">
-                    <p className="text-sm font-semibold tracking-wide text-ink-700 uppercase">Scan to print</p>
-                    <h2 className="mt-1 text-xl font-bold">{shop.name}</h2>
-                    <div className="mx-auto mt-4 w-fit rounded-xl bg-white p-3 ring-2 ring-ink-700">
-                        <QRCodeSVG value={orderUrl} size={220} fgColor="#12464a" marginSize={0} />
-                    </div>
-                    <p className="mt-3 text-sm text-stone-600">
-                        Upload your files from your phone and pay at the counter.
-                    </p>
-                    <p className="mt-2 font-mono text-xs break-all text-stone-500">{orderUrl}</p>
-                    <button
-                        type="button"
-                        onClick={() => window.print()}
-                        className="no-print mt-4 rounded-lg border border-stone-300 px-4 py-2 text-sm font-medium hover:bg-stone-50"
+                    <Section
+                        title="Binding and photo sheet"
+                        subtitle="Binding is charged per copy. Leave a box empty if you don't offer it."
                     >
-                        Print this QR poster
-                    </button>
-                </aside>
-            </div>
+                        <Box
+                            sx={{
+                                display: 'grid',
+                                gap: 2,
+                                gridTemplateColumns: {
+                                    xs: 'repeat(2, minmax(0, 1fr))',
+                                    sm: 'repeat(4, minmax(0, 1fr))',
+                                },
+                            }}
+                        >
+                            {bindings.map((b) => (
+                                <MoneyInput
+                                    key={b}
+                                    label={bindingLabels[b]}
+                                    showLabel
+                                    value={form.data.bindingGrid[b]}
+                                    onChange={(v) => form.setData('bindingGrid', { ...form.data.bindingGrid, [b]: v })}
+                                />
+                            ))}
+                            <MoneyInput
+                                label="Photo sheet fee"
+                                showLabel
+                                value={form.data.collage_sheet_fee}
+                                onChange={(v) => form.setData('collage_sheet_fee', v)}
+                            />
+                        </Box>
+                        <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1.5 }}>
+                            A photo sheet costs the colour single-sided page price plus this fee, per sheet.
+                        </Typography>
+                    </Section>
+
+                    <Box>
+                        <Button
+                            type="submit"
+                            variant="contained"
+                            size="large"
+                            startIcon={<SaveIcon />}
+                            disabled={form.processing}
+                        >
+                            {form.processing ? 'Saving…' : 'Save changes'}
+                        </Button>
+                    </Box>
+                </Box>
+
+                <Card
+                    component="aside"
+                    sx={{
+                        textAlign: 'center',
+                        position: { lg: 'sticky' },
+                        top: { lg: 96 },
+                        '@media print': { border: 0, maxWidth: 420, mx: 'auto', mt: 4 },
+                    }}
+                >
+                    <CardContent sx={{ p: 3 }}>
+                        <Typography
+                            variant="overline"
+                            sx={{ color: 'primary.main', fontWeight: 700, letterSpacing: '0.12em' }}
+                        >
+                            Scan to print
+                        </Typography>
+                        <Typography variant="h5" component="h2" sx={{ mt: 0.5 }}>
+                            {shop.name}
+                        </Typography>
+                        <Box
+                            sx={{
+                                mx: 'auto',
+                                mt: 2.5,
+                                width: 'fit-content',
+                                p: 1.5,
+                                bgcolor: '#fff',
+                                borderRadius: 1,
+                                border: 2,
+                                borderColor: 'primary.main',
+                            }}
+                        >
+                            <QRCodeSVG value={orderUrl} size={220} fgColor="#12464a" marginSize={0} />
+                        </Box>
+                        <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+                            Upload your files from your phone and pay at the counter.
+                        </Typography>
+                        <Typography
+                            variant="caption"
+                            color="text.secondary"
+                            component="p"
+                            sx={{ mt: 1, fontFamily: 'monospace', wordBreak: 'break-all' }}
+                        >
+                            {orderUrl}
+                        </Typography>
+                        <Button
+                            className="no-print"
+                            variant="outlined"
+                            startIcon={<PrintIcon />}
+                            onClick={() => window.print()}
+                            sx={{ mt: 2.5 }}
+                        >
+                            Print this QR poster
+                        </Button>
+                    </CardContent>
+                </Card>
+            </Box>
         </StaffLayout>
     );
 }
 
-function Input({
+function Section({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
+    return (
+        <Card component="section">
+            <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
+                <Typography variant="h6" component="h2">
+                    {title}
+                </Typography>
+                {subtitle && (
+                    <Typography variant="body2" color="text.secondary">
+                        {subtitle}
+                    </Typography>
+                )}
+                <Box sx={{ mt: 2 }}>{children}</Box>
+            </CardContent>
+        </Card>
+    );
+}
+
+function MoneyInput({
     label,
     value,
     onChange,
-    required,
+    showLabel = false,
 }: {
     label: string;
     value: string;
     onChange: (value: string) => void;
-    required?: boolean;
+    showLabel?: boolean;
 }) {
     return (
-        <label className="grid gap-1 text-sm font-medium">
-            {label}
-            <input
-                value={value}
-                onChange={(e) => onChange(e.target.value)}
-                required={required}
-                className="rounded-lg border border-stone-300 px-3 py-2 font-normal"
-            />
-        </label>
-    );
-}
-
-function MoneyInput({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
-    return (
-        <input
-            aria-label={label}
+        <TextField
             type="number"
-            min={0}
-            step="0.5"
-            inputMode="decimal"
+            label={showLabel ? label : undefined}
             value={value}
             onChange={(e) => onChange(e.target.value)}
-            className="w-24 rounded-lg border border-stone-300 px-2 py-1.5"
+            placeholder="—"
+            sx={showLabel ? undefined : { minWidth: 112 }}
+            slotProps={{
+                input: { startAdornment: <InputAdornment position="start">Rs</InputAdornment> },
+                htmlInput: {
+                    'aria-label': showLabel ? undefined : label,
+                    min: 0,
+                    step: '0.5',
+                    inputMode: 'decimal',
+                },
+                inputLabel: showLabel ? { shrink: true } : undefined,
+            }}
         />
     );
 }
