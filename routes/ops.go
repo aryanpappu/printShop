@@ -15,6 +15,7 @@ import (
 // cookies, no CSRF.
 func Bare(route *routing.Router, cfg *config.Config) {
 	route.Get("/ready", ready).Name("ready")
+	pwaRoutes(route)
 }
 
 // ready is the readiness check for load balancers and monitors. Unlike /up,

@@ -20,4 +20,17 @@ func API(route *routing.Router, cfg *config.Config) {
 		Where("shop", routing.Matches(`[a-z0-9-]+`)).
 		Limits(web.Limits{Uploads: (uploads.MaxKilobytes + 1024) << 10, Files: 1}).
 		Middleware(security.SameOrigin{}, middleware.ThrottlePerMinute(UploadsPerMinute).WithBucket("uploads"))
+
+	// The order page polls a Word or PowerPoint file every few seconds while
+	// it converts, and fetches the converted PDF for its thumbnail.
+	route.Get("/shops/{shop}/uploads/{upload}", uploads.Show).
+		Where("shop", routing.Matches(`[a-z0-9-]+`)).Where("upload", routing.UUID).
+		Middleware(middleware.ThrottlePerMinute(UploadPollsPerMinute).WithBucket("upload-polls"))
+	route.Get("/shops/{shop}/uploads/{upload}/pdf", uploads.Preview).
+		Where("shop", routing.Matches(`[a-z0-9-]+`)).Where("upload", routing.UUID).
+		Middleware(security.SameOrigin{}, middleware.ThrottlePerMinute(UploadsPerMinute).WithBucket("upload-previews"))
 }
+
+// UploadPollsPerMinute is how often one IP address may ask for an upload's
+// status: a phone polls each converting file every 2 seconds.
+const UploadPollsPerMinute = 240

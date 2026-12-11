@@ -13,24 +13,39 @@
 - Upload PDFs, JPGs, PNGs or WebP photos, up to 25 MB each. Chhapo counts the pages in each PDF straight away.
 - Choose paper size (A4, A3, Legal), black & white or colour, single or double sided, number of copies and binding (staple, spiral, hard), for the whole order or file by file.
 - Put up to 12 photos on one colour **photo sheet**.
+- Send **Word or PowerPoint** files (.docx, .pptx, .doc, .ppt, .odt, .odp). The shop's server turns each into a PDF, counts its pages and shows "Converting…" on the file until it's ready (see [Word and PowerPoint files](#word-and-powerpoint-files)).
+- Print only some pages of a file, such as `1-5, 8`. The price counts only those pages, and staff see the range on the order.
+- Order **passport-size photos** (35 × 45 mm): pick one photo and 8 or 16 copies per A4 sheet. Staff download a print-ready PDF at exact size with cut marks.
+- See a small preview of each file's first page.
+- See whether the shop is open now and when it next opens, and the shop's opening hours, holidays and map link on the order's status page.
 - See the price before ordering. The server recalculates every total, so the page can't be tricked into a lower price.
 - Follow the order on its status page (`/orders/{id}`), which refreshes itself until the order is collected.
 - Pay at the counter.
+- Get the shop's **bulk discount** automatically on big orders, or tick "I'm a student" for the student rate (shown with an ID at the counter). The larger discount applies; they never add up.
 
 **For the shop**
 
 - Staff sign in at `/login` and see a live queue of orders at `/staff`.
 - Move each order through **Pending → Printing → Ready → Collected** (or cancel it), mark it paid, and download its files.
 - The owner sets the price list (per page, binding, photo-sheet fee) and prints the shop's QR code at `/staff/settings`.
+- The owner sets the shop's weekly opening hours, dated closures such as Dashain or Tihar, a Google Maps link and the price of a set of 8 passport-size photos in the same settings page. Customers can still order while the shop is closed; the order page tells them when it'll be printed.
 - Search every order the shop has taken at `/staff/orders` (by code, customer name or phone, filtered by status and day), and open any order to download its files or change its status and payment.
 - When an order is marked **Ready**, the customer gets a text message if they left a phone number (see [SMS](#sms)).
 - The owner sees takings at `/staff/reports`: orders, collected, cancelled, revenue collected and unpaid amounts for any date range (days counted in Nepal time), day by day, with pages printed by paper size and colour, and a CSV download.
 - The owner manages the team at `/staff/team`: add staff or co-owners with a starting password, change roles, set a new password for someone who's locked out, and remove people. A shop always keeps at least one owner.
 - Everyone changes their own name, email and password at `/staff/account` (the current password is needed to change the email or password).
+- The owner sets **discounts** in the settings page: up to 5 bulk tiers by pages printed (pages × copies) and a student rate. Both come off per-page printing only, never binding, photo sheets or services, and an order gets the larger one. Orders show the discount line, and student orders show "Student – check ID" to staff.
+- The owner records **expenses** at `/staff/expenses` (paper, toner/ink, electricity, rent, salary, repairs, other). Reports show income, expenses and profit for the period, and the CSV has them per day.
+- Reports also show **busy hours and weekdays** (Nepal time), the most-used paper/colour/sides and binding, top services, online vs counter orders and discounts given.
+- The owner sees the shop's **activity log** at `/staff/activity`: sign-ins and failed sign-ins, order status and payment changes, counter orders, price, settings, discount, service, team, password and two-step sign-in changes, filterable by date, kind and person.
+- Anyone can turn on **two-step sign-in** (an authenticator app code after the password) at `/staff/account`, with 10 one-time recovery codes.
+- On Android, staff can **install** the staff pages as an app from the browser menu. Built files are cached and an offline page shows when the shop's internet is down; orders and files are never stored on the phone.
 
 **For the platform admin**
 
 - Admins see every shop with its order counts at `/admin`, open a new shop together with its first owner, and pause or resume a shop's online orders.
+- With `SIGNUP_ENABLED=true`, shops sign themselves up at `/signup` and wait as **pending** (the owner can set prices, but customers can't order and the shop isn't listed) until an admin approves it at `/admin`. Admins can also suspend and reactivate shops.
+- Admins see every shop's activity at `/admin/activity`, and can turn off a member's two-step sign-in when they've lost their phone (recorded in the log).
 
 The full feature list, with what is done, next and planned, is in [docs/FEATURES.md](docs/FEATURES.md). The product and technical plan is in [docs/PLAN.md](docs/PLAN.md).
 
@@ -183,6 +198,46 @@ Customers' files are deleted on a schedule (`uploads:prune`, hourly, run by the 
 
 Run it by hand with `docker compose exec app ./app uploads:prune`, and list the schedule with `docker compose exec app ./app schedule:list`.
 
+### File storage (S3)
+
+Uploads, converted PDFs, previews and shops' payment QR images go to the disk `FILESYSTEM_DISK` names: `local` (the `storage` volume) by default, or `s3`. For Amazon S3 or an S3-compatible service (Cloudflare R2, MinIO, DigitalOcean Spaces, Backblaze B2) set in `.env`:
+
+| Variable | Example |
+| --- | --- |
+| `FILESYSTEM_DISK` | `s3` |
+| `AWS_BUCKET` | `chhapo-files` (keep it private) |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | the bucket's access key |
+| `AWS_DEFAULT_REGION` | `ap-south-1` (`auto` for R2) |
+| `AWS_ENDPOINT` | only for non-Amazon services, e.g. `https://<account>.r2.cloudflarestorage.com` |
+| `AWS_USE_PATH_STYLE_ENDPOINT` | `true` for MinIO and most S3-compatible services |
+
+The app streams every file through itself (staff need to be signed in), so the bucket never needs to be public. The app refuses to start if `FILESYSTEM_DISK=s3` and `AWS_BUCKET` is empty. Switching doesn't move files already stored; old orders' files stay where they were until retention deletes them, so switch on a quiet day or copy `storage/app/private` into the bucket first. The free-space check (`UPLOAD_MIN_FREE_MB`) applies only to the local disk.
+
+### Activity log
+
+Sign-ins, failed sign-ins and changes to orders, prices, settings, discounts, services, expenses, the team, passwords, two-step sign-in and shops are recorded in `audit_logs`. Entries keep who, which shop, what changed and the visitor's network (the address cut to its /24 for IPv4 or /48 for IPv6), never customers' phone numbers. Owners read their shop's log at `/staff/activity`; platform admins read everything at `/admin/activity`. `audit:prune` (daily at 03:30) deletes entries older than `AUDIT_LOG_DAYS` (365; 0 keeps them).
+
+### Two-step sign-in
+
+Two-step sign-in uses standard time-based codes (TOTP, RFC 6238: SHA-1, 6 digits, 30 seconds), so any authenticator app works. The secret is encrypted with `APP_KEY`; recovery codes are stored hashed and each works once. After the password, the sign-in waits up to 5 minutes for the code, allows 5 wrong codes before starting over, and a code can't be used twice. Demo logins can't turn it on. A platform admin can turn it off for a member who lost their phone at `/admin`.
+
+### Shop sign-up
+
+`SIGNUP_ENABLED=true` opens `/signup` (off by default, also in `DEMO_MODE`). It asks for the shop's name, web address, address and phone and the owner's name, email and password, and a "use Chhapo fairly" checkbox. It is limited to 6 sign-ups a minute and 20 a day per address, and has a hidden field that turns bots away. New shops are pending until a platform admin approves them at `/admin`. There's no billing yet; a monthly fee through Fonepay or eSewa is a later step.
+
+### Installable staff app
+
+`/manifest.webmanifest`, `/icons/icon-192.png`, `/icons/icon-512.png` (drawn from the logo colours) and the service worker `/sw.js` let Android install the staff pages. The worker caches only the hashed files under `/build/` and the `/offline` page, which it shows when a staff page can't be reached; pages, order data, uploads and downloads always come from the network. It's registered only on the staff pages and the order page. Taking counter orders while offline is a later step.
+
+### Word and PowerPoint files
+
+Customers' Word, PowerPoint and OpenDocument files are converted to PDF by LibreOffice (`soffice --headless`) in a queue job, one file at a time per stack, each run with its own throwaway profile under `TMPDIR`, a time limit (`OFFICE_TIMEOUT_SECONDS`, default 120) and its whole process group killed when it ends. Staff print the PDF and can still download the original.
+
+- The Docker image installs LibreOffice (Writer and Impress without their desktop parts, plus Carlito/Caladea/Liberation and Devanagari fonts). That adds roughly **350 MB** to the image. Build a small image without it with `docker compose build --build-arg OFFICE=0` and set `OFFICE_CONVERSION=false`, which makes the order page refuse office files with a short message.
+- The queue container's default memory limit is 768 MB to leave room for LibreOffice (`QUEUE_MEMORY_LIMIT`).
+- Without Docker, install LibreOffice (`apt install libreoffice-writer-nogui libreoffice-impress-nogui`) on the machine that runs the queue worker, or set `SOFFICE_PATH` to the `soffice` binary.
+- Files that are malformed, hold too much once unzipped (over 256 MB, or over 10,000 parts), or that LibreOffice can't open are refused or marked failed with a message for the customer.
+
 ### Tracing
 
 The app can send traces over OpenTelemetry (OTLP) to any backend: Sentry, Grafana Cloud, Honeycomb, or your own collector. It's off by default (`OTEL_SDK_DISABLED=true`). To turn it on, set in `.env` and restart `app` and `queue`:
@@ -206,6 +261,7 @@ For Sentry, open the project's **Settings > Client Keys (DSN)**, copy the OTLP t
 - The session cookie gets the `Secure` flag automatically when the request arrived over HTTPS (directly or via `X-Forwarded-Proto` from a trusted proxy, see [HTTPS and proxies](#https-and-proxies)). Set `SESSION_SECURE_COOKIE=true` to force it.
 - The font is bundled with the app, so pages load nothing from third parties.
 - Texts go only to Nepali (`+977`) numbers unless `SMS_ALLOW_INTERNATIONAL=true`, and each order is texted at most once when it becomes ready.
+- The policy allows a service worker and manifest from the site itself (`worker-src 'self'; manifest-src 'self'`).
 - Builds in `/build/` are served with `Cache-Control: public, max-age=31536000, immutable`, and nginx gzips text responses.
 
 ### Backups
@@ -295,6 +351,48 @@ To send real texts through [Telnyx](https://telnyx.com) instead, set these:
 
 In the Docker stack these reach the `app` and `queue` containers only through the `x-app-env` block in `docker-compose.yml`, which passes `SMS_SENDER`, `SMS_FROM`, `TELNYX_*`, `SPARROW_*` and `SMS_ALLOW_INTERNATIONAL`. To see message text in local logs, set `LOG_LEVEL=info,sms=debug`. Check that your Telnyx number can deliver to Nepali carriers before relying on it.
 
+## Payments, receipts and credit accounts
+
+Customers can pay on their order page in three ways, each switched on per shop in **Settings**:
+
+- **The shop's own QR** (Fonepay, NepalQR or a bank QR). The owner uploads it in Settings; it is kept privately and served only to customers whose order is still unpaid. The customer scans it and taps **I've paid**. That never marks the order paid: staff see "Customer says paid — check your phone" on the queue card and the order page, and mark it paid (method Fonepay/QR) once the money shows in the shop's app.
+- **eSewa** (ePay v2) and **Khalti** (KPG-2, orders of Rs 10 or more), once set up below. An order is marked paid only after the server confirms it with the wallet (eSewa's status API, Khalti's lookup) for the exact amount. A second payment for an already-paid order is kept as "duplicate" for a refund in the merchant portal. Orders taken at the counter, cancelled orders and orders on an account aren't paid online.
+
+**Receipts** print from the order page and the queue card on a 58 mm or 80 mm thermal roll or A4, and the customer gets a Receipt link once the order is paid. Each shop's bill numbers start at 1 every Nepali fiscal year (Shrawan 1 to the end of Asar), like `2083/84-17`. A number is given the first time an order's receipt is opened, under a row lock, so every number is used once, none is skipped for orders that never get a bill, and orders on an account can be billed too.
+
+**Credit accounts** (udharo, `/staff/accounts`): the owner opens accounts for schools, offices and regulars, with an optional credit limit. Staff put an unpaid order on an account from the order page and record payments; the balance is worked out from the account's entries. Taking an order off an account, or cancelling it, writes a reversal. Each account prints a statement by Nepali month.
+
+Dates show in Bikram Sambat (BS) beside AD on receipts, staff order pages, statements and reports (BS 2068 to 2100).
+
+## What you need to set up
+
+### eSewa
+
+1. Get a merchant account from eSewa. They give you a **product code** (merchant code) and a **secret key**.
+2. Set `PAYMENTS_ESEWA_ENABLED=true`, `ESEWA_PRODUCT_CODE`, `ESEWA_SECRET_KEY`, and the live URLs `ESEWA_FORM_URL=https://epay.esewa.com.np/api/epay/main/v2/form` and `ESEWA_STATUS_URL=https://epay.esewa.com.np/api/epay/transaction/status/`. Restart the app.
+3. Each shop switches eSewa on in **Settings → Taking payments**.
+
+To try it first, `.env.example` has eSewa's **public sandbox** test merchant (`EPAYTEST` and its published test secret) and sandbox URLs. eSewa's docs give the test eSewa IDs and password to pay with. Those values move no real money, and a production app (`APP_ENV=production`, which the Docker stack always uses) refuses to start a payment with them.
+
+### Khalti
+
+1. For testing, sign up as a merchant at <https://test-admin.khalti.com> (the sign-up code it asks for is `987654`), then copy the **live secret key** shown in that test dashboard. Test wallets are `9800000000` to `9800000005` with MPIN `1111` and OTP `987654`.
+2. Set `PAYMENTS_KHALTI_ENABLED=true` and `KHALTI_SECRET_KEY`. `KHALTI_BASE_URL` defaults to the sandbox, `https://dev.khalti.com/api/v2/`.
+3. For real payments, sign up at <https://admin.khalti.com>, finish Khalti's merchant verification, use that dashboard's live secret key and set `KHALTI_BASE_URL=https://khalti.com/api/v2/`. A production app refuses the sandbox address.
+4. Each shop switches Khalti on in **Settings → Taking payments**.
+
+Keep the secret keys only in `.env` (or your secret store), never in the repository. `APP_URL` must be the public `https://` address, because the wallets send customers back to it.
+
+The merchant keys are platform-wide for now: every shop's eSewa and Khalti payments go to the one merchant account above, and settling with shops is up to the operator. Per-shop merchant keys are a later step.
+
+### Payment QR
+
+Nothing to set up on the server. Each owner uploads the shop's QR (JPG, PNG or WebP, up to 2 MB) in **Settings → Taking payments**. It is stored on the private `local` disk.
+
+### Receipts and VAT
+
+In **Settings → Receipts** the owner enters the shop's 9-digit PAN or VAT number and, for a VAT-registered shop, turns on the line showing 13% VAT included in the total. Chhapo prints a **receipt / bill, not a tax invoice**: the owner must check with the Inland Revenue Department (IRD) or an accountant which bills the shop has to issue (for example IRD-approved billing software or pre-printed tax invoices) before relying on these receipts.
+
 ## Tests and checks
 
 ```shell
@@ -380,7 +478,7 @@ deploy/deploy.sh
 
 ## Roadmap
 
-Online payment (eSewa, Khalti), live updates over WebSockets, page ranges, Word-to-PDF conversion, S3 storage, and later multi-shop sign-up and printer integration. Details in [docs/PLAN.md](docs/PLAN.md#roadmap).
+Live updates over WebSockets, offline counter orders, billing for self-signed-up shops (Fonepay/eSewa), and later printer integration. Details in [docs/PLAN.md](docs/PLAN.md#roadmap).
 
 ## License
 

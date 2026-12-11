@@ -26,6 +26,7 @@ func Show(r *web.Request) *web.Response {
 		listed, err := db.Table("shops").
 			Select("slug", "name", "address").
 			WhereRaw("accepting_orders is not false").
+			WhereEq("status", "active").
 			OrderBy("name").
 			Limit(50).
 			Get[ListedShop](r)

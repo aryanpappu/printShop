@@ -60,6 +60,8 @@ type Rates struct {
 	PerPage         map[RateKey]int64
 	Binding         map[Binding]int64
 	CollageSheetFee int64
+	// Discounts are the shop's bulk and student discounts (see Discounts).
+	Discounts Discounts
 }
 
 type Item struct {

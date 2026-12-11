@@ -12,8 +12,10 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/handlers/payments"
 	"app/handlers/uploads"
 	"app/models"
+	"app/support/pageranges"
 	"app/support/pricing"
 )
 
@@ -31,6 +33,10 @@ type StoreOrder struct {
 	Note             *string           `json:"note"`
 	Items            []StoreOrderItem  `json:"items"`
 	CollageUploadIDs []uuid.UUID       `json:"collage_upload_ids"`
+	// Student asks for the shop's student rate (shown at the counter with an ID).
+	Student bool `json:"student"`
+	// PPPhoto is an optional passport-size photo sheet (see pp_photos.go).
+	PPPhoto *StorePPPhoto `json:"pp_photo"`
 }
 
 func (f *StoreOrder) Rules() validation.Rules {
@@ -52,6 +58,8 @@ type StoreOrderItem struct {
 	ColorMode pricing.ColorMode `json:"color_mode"`
 	Sides     pricing.Sides     `json:"sides"`
 	Binding   pricing.Binding   `json:"binding"`
+	// PageRange is the pages to print, such as "1-5, 8"; empty prints all.
+	PageRange string `json:"page_range"`
 }
 
 func (i *StoreOrderItem) Rules() validation.Rules {
@@ -61,6 +69,7 @@ func (i *StoreOrderItem) Rules() validation.Rules {
 		rule.Field(&i.ColorMode, rule.Required, rule.In(pricing.ColorModes...)).Label("colour"),
 		rule.Field(&i.Sides, rule.Required, rule.In(pricing.AllSides...)).Label("sides"),
 		rule.Field(&i.Binding, rule.Required, rule.In(pricing.Bindings...)).Label("binding"),
+		rule.Field(&i.PageRange, rule.Max(pageranges.MaxLength)).Label("pages"),
 	)
 }
 
@@ -70,6 +79,9 @@ func Create(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	// A shop waiting for approval, or suspended, shows as not taking orders
+	// even if its owner switched online orders on.
+	shop.AcceptingOrders = new(shop.IsAcceptingOrders())
 
 	rates, err := shop.Rates(r)
 	if err != nil {
@@ -81,6 +93,9 @@ func Create(r *web.Request) *web.Response {
 		"prices":                   PriceList(rates),
 		"photos_per_collage_sheet": pricing.PhotosPerCollageSheet,
 		"max_upload_kb":            uploads.MaxKilobytes,
+		"office_files":             uploads.OfficeAccepted(r),
+		"pp_photos":                ppPhotoOptions(),
+		"shop_hours":               shopHours(r, shop),
 	})
 }
 
@@ -97,8 +112,11 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if len(form.Items) == 0 && len(form.CollageUploadIDs) == 0 {
+	if len(form.Items) == 0 && len(form.CollageUploadIDs) == 0 && form.PPPhoto == nil {
 		return web.Invalid("items", "Add at least one file to print.")
+	}
+	if res := checkPPPhoto(form.PPPhoto); res != nil {
+		return res
 	}
 
 	order, err := actions.PlaceOrder(r, shop, toRequest(form))
@@ -107,6 +125,9 @@ func Store(r *web.Request) *web.Response {
 	}
 	if errors.Is(err, pricing.ErrNoRate) {
 		return web.Invalid("items", "This shop doesn't offer one of the paper, colour, sides or binding options you picked. Please choose another.")
+	}
+	if res := filesProblem(err); res != nil {
+		return res
 	}
 	if errors.Is(err, pricing.ErrTooLarge) {
 		return web.Invalid("items", "This order is too large to price. Please lower the number of copies.")
@@ -131,7 +152,10 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return inertia.Render("Orders/Show", inertia.Props{"order": order, "queue_ahead": ahead})
+	return inertia.Render("Orders/Show", inertia.Props{"order": order, "queue_ahead": ahead, "shop_hours": shopHours(r, *order.Shop),
+		// How the customer may pay (handlers/payments).
+		"payment": payments.ForCustomer(order),
+	})
 }
 
 // ordersAhead counts the shop's orders placed before this one that are still
@@ -163,6 +187,8 @@ func toRequest(form StoreOrder) actions.OrderRequest {
 			Color:    item.ColorMode,
 			Sides:    item.Sides,
 			Binding:  item.Binding,
+			// Kept per file in both modes: the pages depend on the file.
+			PageRange: item.PageRange,
 		}
 	}
 
@@ -174,5 +200,7 @@ func toRequest(form StoreOrder) actions.OrderRequest {
 		Note:             form.Note,
 		Items:            items,
 		CollageUploadIDs: form.CollageUploadIDs,
+		Student:          form.Student,
+		PPPhoto:          ppPhotoRequest(form.PPPhoto),
 	}
 }

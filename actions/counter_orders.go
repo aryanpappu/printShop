@@ -34,6 +34,8 @@ type CounterOrderRequest struct {
 	// already handed over (Collected).
 	Status  models.OrderStatus
 	PaidNow bool
+	// Student gives the shop's student rate; staff checked the ID.
+	Student bool
 }
 
 type ServiceRequest struct {
@@ -62,6 +64,7 @@ func PlaceCounterOrder(ctx context.Context, shop models.Shop, req CounterOrderRe
 		var itemLines []models.OrderItem
 		itemsTotal := int64(0)
 		var claimed []models.Upload
+		discount := pricing.Discount{}
 		if len(req.Items) > 0 {
 			rates, err := shop.Rates(ctx)
 			if err != nil {
@@ -84,6 +87,9 @@ func PlaceCounterOrder(ctx context.Context, shop models.Shop, req CounterOrderRe
 				if itemsTotal, err = pricing.Add(itemsTotal, line.SubtotalPaisa); err != nil {
 					return err
 				}
+			}
+			if discount, err = orderDiscount(rates, req.PaperSize, itemLines, req.Student); err != nil {
+				return err
 			}
 		}
 
@@ -122,6 +128,7 @@ func PlaceCounterOrder(ctx context.Context, shop models.Shop, req CounterOrderRe
 			TotalPaisa:    total,
 			Source:        models.Counter,
 		}
+		applyDiscount(&order, req.Student, discount)
 		if err := model.Create(ctx, &order); err != nil {
 			return fmt.Errorf("place counter order: create: %w", err)
 		}

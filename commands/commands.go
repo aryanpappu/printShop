@@ -6,4 +6,5 @@ var All = []laravel.Command{
 	&PruneUploadsCommand{},
 	&CreateAdmin{},
 	&ResetDemo{},
+	&PruneAuditLogCommand{},
 }

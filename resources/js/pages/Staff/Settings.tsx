@@ -23,6 +23,10 @@ import { QRCodeSVG } from 'qrcode.react';
 import { useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 
+import DiscountSettings from '@/components/settings/DiscountSettings';
+import PaymentSettings from '@/components/settings/PaymentSettings';
+import ReceiptSettings from '@/components/settings/ReceiptSettings';
+import HoursSettings from '@/components/settings/HoursSettings';
 import StaffLayout from '@/layouts/StaffLayout';
 import { bindingLabels, colorLabels, paperLabels, sidesLabels } from '@/lib/format';
 import type { BindingPrice, ColorMode, PagePrice, PaperSize, Prices, Shop, Sides } from '@/types';
@@ -392,6 +396,10 @@ export default function Settings({ shop, prices, order_url: serverOrderUrl }: Pr
                     </CardContent>
                 </Card>
             </Box>
+            <DiscountSettings discounts={prices.discounts} />
+            <PaymentSettings />
+            <ReceiptSettings />
+            <HoursSettings />
         </StaffLayout>
     );
 }

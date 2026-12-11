@@ -2,19 +2,48 @@ import type { Upload } from '@/types';
 
 export const acceptedTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
 export const photoTypes = ['image/jpeg', 'image/png', 'image/webp'];
+// Word, PowerPoint and OpenDocument files, which the shop's server turns into
+// PDFs (support/pages/office.go lists the same types).
+export const officeTypes = [
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    'application/msword',
+    'application/vnd.ms-powerpoint',
+    'application/vnd.oasis.opendocument.text',
+    'application/vnd.oasis.opendocument.presentation',
+];
 const extensions: Record<string, string> = {
     pdf: 'application/pdf',
     jpg: 'image/jpeg',
     jpeg: 'image/jpeg',
     png: 'image/png',
     webp: 'image/webp',
+    docx: officeTypes[0],
+    pptx: officeTypes[1],
+    doc: officeTypes[2],
+    ppt: officeTypes[3],
+    odt: officeTypes[4],
+    odp: officeTypes[5],
 };
 
-// Some phones send files without a type, so fall back to the extension.
+/** The file chooser's accept list: types plus extensions, for phones that don't know office types. */
+export function acceptList(allowed: string[]): string {
+    const exts = Object.entries(extensions)
+        .filter(([, type]) => allowed.includes(type))
+        .map(([ext]) => `.${ext}`);
+    return [...allowed, ...exts].join(',');
+}
+
+export function isOfficeFile(file: File): boolean {
+    return officeTypes.includes(typeOf(file));
+}
+
+// Some phones send files without a type, or a generic one for office
+// files, so fall back to the extension.
 export function typeOf(file: File): string {
-    if (file.type) return file.type;
     const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
-    return extensions[ext] ?? '';
+    if (file.type && file.type !== 'application/octet-stream' && file.type !== 'application/zip') return file.type;
+    return extensions[ext] ?? file.type;
 }
 
 export function formatSize(bytes: number): string {
@@ -26,6 +55,12 @@ export function formatSize(bytes: number): string {
 // nobody uploads a video over mobile data just to be told no.
 export function checkFile(file: File, allowed: string[], maxKilobytes: number): string | null {
     if (!allowed.includes(typeOf(file))) {
+        if (officeTypes.includes(typeOf(file))) {
+            return 'This shop can’t print Word or PowerPoint files online. Please save it as a PDF and add that.';
+        }
+        if (allowed.includes(officeTypes[0])) {
+            return 'This type of file can’t be printed here. Please choose a PDF, Word, PowerPoint, JPG, PNG or WebP file.';
+        }
         return allowed.includes('application/pdf')
             ? 'This type of file can’t be printed here. Please choose a PDF, JPG, PNG or WebP.'
             : 'Please choose a JPG, PNG or WebP photo.';
@@ -79,7 +114,7 @@ export async function shrinkPhoto(file: File): Promise<File> {
 
 export class UploadError extends Error {}
 
-function xsrfToken(): string | null {
+export function xsrfToken(): string | null {
     const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
     return match ? decodeURIComponent(match[1]) : null;
 }
@@ -149,4 +184,44 @@ export function pool(limit: number) {
             else running--;
         }
     };
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * waitForConversion polls a Word or PowerPoint upload every 2 seconds until
+ * the server has turned it into a PDF (status ready, with its page count) or
+ * given up (status failed, with a message). `stopped` ends the wait early,
+ * such as when the customer removes the file; it then resolves to null.
+ */
+export async function waitForConversion(slug: string, upload: Upload, stopped: () => boolean): Promise<Upload | null> {
+    let misses = 0;
+    for (;;) {
+        await sleep(misses > 0 ? Math.min(15000, 2000 * 2 ** misses) : 2000);
+        if (stopped()) return null;
+
+        try {
+            const response = await fetch(
+                `/api/shops/${encodeURIComponent(slug)}/uploads/${encodeURIComponent(upload.id)}`,
+                { headers: { Accept: 'application/json' }, credentials: 'same-origin', cache: 'no-store' },
+            );
+            if (response.status === 404) {
+                throw new UploadError(
+                    'This file is no longer on the shop’s server. Please tap Retry to send it again.',
+                );
+            }
+            if (!response.ok) throw new Error(`status ${response.status}`);
+            const latest = (await response.json()) as Upload;
+            misses = 0;
+            if (latest.status !== 'converting') return latest;
+        } catch (error) {
+            if (error instanceof UploadError) throw error;
+            // A phone on a weak connection misses a few polls: keep trying,
+            // more slowly, for about two minutes before giving up.
+            misses++;
+            if (misses > 8) {
+                throw new UploadError('We lost touch with the shop while your file was converting. Please tap Retry.');
+            }
+        }
+    }
 }

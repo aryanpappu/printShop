@@ -174,10 +174,10 @@ func TestOwnersCanDownloadTheReportAsCSV(t *testing.T) {
 
 	lines := strings.Split(strings.TrimSpace(res.Body), "\n")
 	want := []string{
-		"date,orders,collected,cancelled,revenue_collected_npr,unpaid_outstanding_npr",
-		"2026-12-09,0,0,0,0.00,0.00",
-		"2026-12-10,1,0,0,123.50,0.00",
-		"total,1,0,0,123.50,0.00",
+		"date,orders,collected,cancelled,revenue_collected_npr,unpaid_outstanding_npr,expenses_npr,profit_npr",
+		"2026-12-09,0,0,0,0.00,0.00,0.00,0.00",
+		"2026-12-10,1,0,0,123.50,0.00,0.00,123.50",
+		"total,1,0,0,123.50,0.00,0.00,123.50",
 	}
 	if len(lines) != len(want) {
 		t.Fatalf("csv has %d lines, want %d:\n%s", len(lines), len(want), res.Body)

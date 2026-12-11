@@ -12,6 +12,7 @@ import (
 
 	"app/actions"
 	"app/handlers/orders"
+	"app/handlers/paymentsettings"
 	"app/models"
 	"app/support/pricing"
 )
@@ -57,6 +58,8 @@ func Edit(r *web.Request) *web.Response {
 		"shop":      shop,
 		"prices":    orders.PriceList(rates),
 		"order_url": orderURL,
+		// Payments and receipts (handlers/paymentsettings).
+		"payment_settings": paymentsettings.Props(shop.ID),
 	})
 }
 
@@ -70,6 +73,12 @@ func Update(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+
+	before, err := shop.Rates(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	original := shop // for the activity log; saving updates shop in place
 
 	rates := pricing.Rates{
 		PerPage:         map[pricing.RateKey]int64{},
@@ -107,6 +116,7 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	recordSettings(r, original, form, before, rates)
 	inertia.Flash(r, "toast", "Settings saved.")
 
 	return web.Back()

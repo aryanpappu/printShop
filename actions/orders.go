@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/model"
 
 	"app/models"
+	"app/support/pageranges"
 	"app/support/pages"
 	"app/support/pricing"
 )
@@ -28,6 +29,11 @@ type OrderRequest struct {
 	Note             *string
 	Items            []ItemRequest
 	CollageUploadIDs []uuid.UUID
+	// Student asks for the shop's student rate; staff check the ID at the
+	// counter.
+	Student bool
+	// PPPhoto asks for a passport-size photo sheet (see pp_photos.go).
+	PPPhoto *PPPhotoRequest
 }
 
 type ItemRequest struct {
@@ -36,6 +42,9 @@ type ItemRequest struct {
 	Color    pricing.ColorMode
 	Sides    pricing.Sides
 	Binding  pricing.Binding
+	// PageRange is the pages to print, such as "1-5, 8"; empty or "all"
+	// prints every page. It is checked against the file's page count.
+	PageRange string
 }
 
 // PlaceOrder prices the files a customer uploaded and puts the order in the
@@ -58,8 +67,11 @@ func PlaceOrder(ctx context.Context, shop models.Shop, req OrderRequest) (models
 			return fmt.Errorf("place order: load rates: %w", err)
 		}
 
-		uploads, err := claimableUploads(ctx, shop.ID, items, req.CollageUploadIDs)
+		uploads, err := claimableUploads(ctx, shop.ID, items, withPPPhoto(req.CollageUploadIDs, req.PPPhoto))
 		if err != nil {
+			return err
+		}
+		if err := checkPPPhoto(req.PPPhoto, uploads); err != nil {
 			return err
 		}
 
@@ -83,6 +95,20 @@ func PlaceOrder(ctx context.Context, shop models.Shop, req OrderRequest) (models
 		if err != nil {
 			return err
 		}
+		if req.PPPhoto != nil {
+			line, err := ppPhotoLine(current, *req.PPPhoto)
+			if err != nil {
+				return err
+			}
+			lines = append(lines, line)
+			if orderTotal, err = pricing.Add(orderTotal, line.SubtotalPaisa); err != nil {
+				return err
+			}
+		}
+		discount, err := orderDiscount(rates, req.PaperSize, lines, req.Student)
+		if err != nil {
+			return err
+		}
 
 		order = models.Order{
 			ShopID:        shop.ID,
@@ -96,6 +122,7 @@ func PlaceOrder(ctx context.Context, shop models.Shop, req OrderRequest) (models
 			CollagePaisa:  collageCost,
 			TotalPaisa:    orderTotal,
 		}
+		applyDiscount(&order, req.Student, discount)
 		if err := model.Create(ctx, &order); err != nil {
 			return fmt.Errorf("place order: create: %w", err)
 		}
@@ -136,6 +163,8 @@ func uniformItems(req OrderRequest) []ItemRequest {
 			Color:    first.Color,
 			Sides:    first.Sides,
 			Binding:  first.Binding,
+			// Each file keeps its own pages: they depend on the file.
+			PageRange: item.PageRange,
 		}
 	}
 
@@ -172,6 +201,15 @@ func claimableUploads(ctx context.Context, shopID int64, items []ItemRequest, co
 			return nil, ErrUploadsUnavailable
 		}
 	}
+	// A Word or PowerPoint file prints only once it has been converted.
+	for _, upload := range uploads {
+		if upload.Status == models.UploadConverting {
+			return nil, ErrUploadsNotReady
+		}
+		if !upload.IsReady() {
+			return nil, ErrUploadsUnavailable
+		}
+	}
 
 	return uploads, nil
 }
@@ -180,15 +218,20 @@ func priceItems(rates pricing.Rates, size pricing.PaperSize, items []ItemRequest
 	lines := make([]models.OrderItem, 0, len(items))
 	total := int64(0)
 
-	for _, item := range items {
+	for i, item := range items {
 		upload := uploads[item.UploadID]
 		binding := item.Binding
 		if binding == "" {
 			binding = pricing.NoBinding
 		}
 
+		selection, err := pageranges.Parse(item.PageRange, upload.PageCount)
+		if err != nil {
+			return nil, 0, &PageRangeError{Index: i, Err: err}
+		}
+
 		cost, err := rates.ItemCost(size, pricing.Item{
-			Pages:   upload.PageCount,
+			Pages:   selection.Pages,
 			Copies:  item.Copies,
 			Color:   item.Color,
 			Sides:   item.Sides,
@@ -209,7 +252,8 @@ func priceItems(rates pricing.Rates, size pricing.PaperSize, items []ItemRequest
 			ColorMode:     item.Color,
 			Sides:         item.Sides,
 			Binding:       binding,
-			PageCount:     upload.PageCount,
+			PageCount:     selection.Pages,
+			PageRange:     pageRangeText(selection),
 			SubtotalPaisa: cost,
 		})
 	}

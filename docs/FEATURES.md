@@ -34,8 +34,12 @@ The product and technical plan is in [PLAN.md](PLAN.md).
 | Status page shows the place in the queue, the shop's phone (tap to call) and address | Done |
 | Status page "Save this link" card with Copy and Share | Done |
 | Every error the server returns is shown, beside the right file where it belongs | Done |
-| Page ranges per file (for example "1-5, 8") | Next |
-| Word and PowerPoint files, converted to PDF on the server | Planned |
+| Page ranges per file (for example "1-5, 8"), priced by the pages printed | Done |
+| Word and PowerPoint files (.docx, .pptx, .doc, .ppt, .odt, .odp), converted to PDF with LibreOffice | Done |
+| First-page thumbnails of every file | Done |
+| PP-size (35×45 mm) photo sheets, 8 or 16 on A4, with a print-ready PDF for staff | Done |
+| Shop hours, closures and map link; "Closed now, printed when the shop opens" notice | Done |
+| Student checkbox and bulk discounts shown on the order | Done |
 | Order history by phone number and quick reorder | Planned |
 | Nepali language interface | Planned |
 
@@ -72,8 +76,13 @@ The product and technical plan is in [PLAN.md](PLAN.md).
 | Team page: add staff or owners, change roles, reset passwords, remove members (a shop always keeps one owner) | Done |
 | Reports: orders, collected, cancelled, revenue and unpaid amounts by day, pages printed by size and colour | Done |
 | CSV export of reports | Done |
-| Busiest hours and popular options in reports | Planned |
-| Discounts for bulk orders and student pricing | Planned |
+| Busiest hours, weekdays and popular options in reports | Done |
+| Discounts for bulk orders and student pricing | Done |
+| Expenses and profit in reports and CSV | Done |
+| Opening hours, closures and map link in Settings | Done |
+| Udharo (credit) accounts with ledger balance, limits and printable BS monthly statements | Done |
+| Bikram Sambat dates beside AD on receipts, orders and reports, with a BS month picker | Done |
+| Activity log of staff actions | Done |
 
 ## Platform admin and multi-shop
 
@@ -87,7 +96,8 @@ The product and technical plan is in [PLAN.md](PLAN.md).
 | Admin account seeded from environment variables, never promoting an existing account | Done |
 | `admin:create` command to add or promote an admin on purpose | Done |
 | Shop directory on the home page only when switched on (`SHOP_DIRECTORY`) | Done |
-| Shop self sign-up with onboarding | Planned |
+| Shop self sign-up (`SIGNUP_ENABLED`), approved by a platform admin | Done |
+| Monthly fee for self-signed-up shops | Planned |
 | Custom subdomain per shop | Planned |
 
 ## Pricing
@@ -99,16 +109,18 @@ The product and technical plan is in [PLAN.md](PLAN.md).
 | Orders that use an option the shop no longer prices are refused with a clear message | Done |
 | Each order keeps the totals it was placed at, even after prices change | Done |
 | Price caps and overflow-checked totals; prices locked while an order is placed | Done |
-| Tax/VAT line on receipts | Planned |
+| Optional VAT 13% line on receipts | Done |
 
 ## Payments
 
 | Feature | Status |
 |---|---|
 | Pay at the counter, staff mark the order paid | Done |
-| eSewa online payment with server-side verification | Planned |
-| Khalti online payment with server-side verification | Planned |
-| Printable or downloadable receipt | Planned |
+| Shop's own Fonepay/bank QR on the order, "I've paid", staff confirm | Done |
+| eSewa (ePay v2) with signature and status check, sandbox until live keys are set | Done |
+| Khalti (KPG-2) with lookup check, test mode until live keys are set | Done |
+| Printable receipt (58 mm, 80 mm, A4) with PAN/VAT, fiscal-year bill numbers and BS dates | Done |
+| Per-shop wallet merchant keys | Planned |
 
 ## Notifications
 
@@ -132,7 +144,7 @@ The product and technical plan is in [PLAN.md](PLAN.md).
 | Daily upload quotas per address and per shop; uploads paused when the disk is nearly full | Done |
 | Downloads named with the file's real type, never the uploaded extension | Done |
 | Staff can attach files to counter orders while online orders are switched off | Next |
-| S3-compatible storage so the app can run on more than one server | Planned |
+| S3-compatible storage by `FILESYSTEM_DISK` | Done |
 
 ## Security
 
@@ -150,8 +162,8 @@ The product and technical plan is in [PLAN.md](PLAN.md).
 | Sign-in limits per email and per address | Done |
 | Co-owners can't change a platform admin's account | Done |
 | Fonts bundled with the app; no third-party requests | Done |
-| Two-factor login for owners and admins | Planned |
-| Audit log of staff actions | Planned |
+| Two-step sign-in (authenticator app) with recovery codes | Done |
+| Activity log with anonymised addresses, pruned after a year | Done |
 
 ## Deployment and operations
 
@@ -172,10 +184,12 @@ The product and technical plan is in [PLAN.md](PLAN.md).
 | GitHub Actions CI: lint, gofmt, type check, build, Go tests with Postgres, Docker build and a smoke test of the image | Done |
 | HTTPS and proxy guide in the README | Done |
 | Error tracking: OpenTelemetry settings passed through, with Sentry steps in the README | Done |
+| Installable app for staff and customers, with an offline page | Done |
+| Offline counter orders | Planned |
 
 ## Quality
 
 | Feature | Status |
 |---|---|
-| 205 Go feature and unit tests covering uploads and their limits, orders, pricing, queue, counter orders, services, settings, team, admin, reports, demo mode, proxies, notifications, cleanup and security | Done |
+| 344 Go feature and unit tests covering payments, receipts, credit accounts, file conversion, page ranges, discounts, two-step sign-in, the activity log, uploads and their limits, orders, pricing, queue, counter orders, services, settings, team, admin, reports, demo mode, proxies, notifications, cleanup and security | Done |
 | Browser end-to-end tests of the customer and staff flows | Next |

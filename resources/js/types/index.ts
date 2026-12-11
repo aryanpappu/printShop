@@ -14,6 +14,12 @@ export interface Shop {
     phone: string;
     accepting_orders: boolean | null;
     collage_sheet_fee: number;
+    /** A self-signed-up shop is pending until a platform admin approves it. */
+    status?: ShopStatus;
+    /** The owner's Google Maps link for the shop, if any. */
+    map_url?: string | null;
+    /** Price of a set of 8 passport-size photos; null when not offered. */
+    pp_set_paisa?: number | null;
 }
 
 export interface PagePrice {
@@ -32,7 +38,22 @@ export interface Prices {
     pages: PagePrice[];
     bindings: BindingPrice[];
     collage_sheet_fee: number;
+    /** The shop's bulk tiers and student rate (see lib/pricing orderDiscount). */
+    discounts?: Discounts;
 }
+
+export interface DiscountTier {
+    min_pages: number;
+    percent: number;
+}
+
+export interface Discounts {
+    tiers: DiscountTier[];
+    student_percent: number;
+}
+
+export type DiscountKind = 'bulk' | 'student';
+export type ShopStatus = 'pending' | 'active' | 'suspended';
 
 export interface Upload {
     id: string;
@@ -41,12 +62,19 @@ export interface Upload {
     size_bytes: number;
     page_count: number;
     kind: 'document' | 'photo';
+    /** Word/PowerPoint files are converting until their PDF is ready. */
+    status?: UploadStatus;
+    /** Why a conversion failed, for the customer. */
+    failure?: string | null;
 }
+
+export type UploadStatus = 'ready' | 'converting' | 'failed';
 
 export interface OrderItem {
     id: number;
     upload_id: string;
-    kind: 'document' | 'collage_photo';
+    kind: 'document' | 'collage_photo' | 'pp_photo';
+    /** Sheets, for a pp_photo item. */
     copies: number;
     color_mode: ColorMode;
     sides: Sides;
@@ -54,6 +82,10 @@ export interface OrderItem {
     page_count: number;
     subtotal_paisa: number;
     upload?: Upload;
+    /** Pages the customer chose, such as "1-5, 8"; null means every page. */
+    page_range?: string | null;
+    /** 8 or 16 on a passport-size photo sheet. */
+    photos_per_sheet?: number | null;
 }
 
 export interface Order {
@@ -79,6 +111,21 @@ export interface Order {
     source?: OrderSource;
     /** Non-print services on the order, such as lamination. */
     service_lines?: OrderServiceLine[];
+    /** The customer got the student rate: staff check their ID. */
+    student?: boolean;
+    discount_kind?: DiscountKind | null;
+    discount_percent?: number;
+    /** Already taken off total_paisa. */
+    discount_paisa?: number;
+    /** When the customer tapped "I've paid" after scanning the shop's QR. */
+    payment_claimed_at?: string | null;
+    paid_at?: string | null;
+    /** The bill number in its Nepali fiscal year, given when first printed. */
+    bill_number?: number | null;
+    bill_fiscal_year?: string | null;
+    bill_issued_at?: string | null;
+    /** The credit (udharo) account the order was charged to. */
+    credit_account_id?: number | null;
 }
 
 export interface PrintSettings {
@@ -110,4 +157,52 @@ export interface OrderServiceLine {
     unit_paisa: number;
     quantity: number;
     subtotal_paisa: number;
+}
+
+/** When the shop opens next (see support/hours). */
+export interface ShopOpening {
+    date: string;
+    weekday: string;
+    /** "09:30", in Nepal time. */
+    time: string;
+    in_days: number;
+}
+
+export interface ShopClosure {
+    from: string;
+    to: string;
+    note: string;
+}
+
+export interface ShopHoursStatus {
+    configured: boolean;
+    open_now: boolean;
+    closes_at?: string;
+    next_open: ShopOpening | null;
+    closure: ShopClosure | null;
+}
+
+export interface ShopWeekDay {
+    weekday: string;
+    opens?: string;
+    closes?: string;
+    closed: boolean;
+}
+
+/** What the customer pages show about the shop's opening hours. */
+export interface ShopHours {
+    status: ShopHoursStatus;
+    week: ShopWeekDay[];
+    closures: ShopClosure[];
+    map_url: string | null;
+}
+
+/** The PP photo sheet layouts the order page may offer. */
+export interface PPPhotoOptions {
+    per_sheet: number[];
+    max_sheets: number;
+    photos_per_set: number;
+    width_mm: number;
+    height_mm: number;
+    max_page_range_length: number;
 }

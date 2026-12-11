@@ -404,7 +404,8 @@ func TestStaffDownloadAllOfAnOrdersFilesAsAZip(t *testing.T) {
 		AssertDownload("order-" + order.Code + ".zip")
 
 	names := zipNames(t, res.Body)
-	if len(names) != 2 || names[0] != "01 Report.pdf.pdf" || names[1] != "photo-sheet/photo-01.png" {
+	// PRINT SETTINGS.txt lists how to print each document (see orderzip.PrintSettings).
+	if len(names) != 3 || names[0] != "01 Report.pdf.pdf" || names[1] != "photo-sheet/photo-01.png" || names[2] != "PRINT SETTINGS.txt" {
 		t.Fatalf("zip entries = %v", names)
 	}
 }

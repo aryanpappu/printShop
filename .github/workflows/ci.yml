@@ -74,6 +74,13 @@ jobs:
             - name: Vet
               run: go vet ./...
 
+            # The Word/PowerPoint conversion tests run LibreOffice for real
+            # (they skip, saying so, where soffice isn't installed).
+            - name: Install LibreOffice
+              run: |
+                  sudo apt-get update
+                  sudo apt-get install -y --no-install-recommends libreoffice-writer-nogui libreoffice-impress-nogui
+
             - name: Test
               run: go test ./...
 

@@ -11,8 +11,10 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
+	"app/actions"
 	"app/models"
 	"app/services"
+	"app/support/audit"
 )
 
 type Login struct {
@@ -36,7 +38,10 @@ type DemoLogin struct {
 }
 
 func Create(r *web.Request) *web.Response {
-	return inertia.Render("Staff/Login", inertia.Props{"demo_logins": demoLogins(r)})
+	return inertia.Render("Staff/Login", inertia.Props{
+		"demo_logins":    demoLogins(r),
+		"signup_enabled": services.From(r).SignupEnabled,
+	})
 }
 
 // demoLogins lists the demo shop's logins in demo mode only. Their password
@@ -73,13 +78,37 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if err := auth.Attempt(r, form.Email, form.Password, form.Remember); err != nil {
+	user, err := auth.Validate[models.User](r, form.Email, form.Password)
+	if err != nil {
 		return web.Fail(err)
+	}
+	if user == nil {
+		loginFailed(r, form.Email)
+
+		return web.Invalid("email", FailedMessage)
 	}
 
 	_ = rate.Clear(r, key)
 
-	if user := models.CurrentUser(r); user != nil && user.SuperAdmin && user.ShopID == nil {
+	// With two-factor login on, the password alone doesn't sign in: the
+	// session only remembers who is half-way, and the code page finishes.
+	if actions.TwoFactorEnabled(user) {
+		startChallenge(r, user, form.Remember)
+
+		return web.RedirectRoute("login.two-factor")
+	}
+
+	if err := auth.Login(r, user, form.Remember); err != nil {
+		return web.Fail(err)
+	}
+	audit.Record(r, audit.Entry{Action: audit.LoginSucceeded, UserID: new(user.ID), ShopID: user.ShopID})
+
+	return home(user)
+}
+
+// home is where a user lands after signing in.
+func home(user *models.User) *web.Response {
+	if user.SuperAdmin && user.ShopID == nil {
 		return auth.RedirectIntendedRoute("admin")
 	}
 

@@ -64,7 +64,7 @@ func build(r *web.Request, shop models.Shop) (actions.Report, error) {
 
 func writeCSV(w io.Writer, report actions.Report) error {
 	out := csv.NewWriter(w)
-	_ = out.Write([]string{"date", "orders", "collected", "cancelled", "revenue_collected_npr", "unpaid_outstanding_npr"})
+	_ = out.Write([]string{"date", "orders", "collected", "cancelled", "revenue_collected_npr", "unpaid_outstanding_npr", "expenses_npr", "profit_npr"})
 	for _, day := range append(report.Days, report.Totals) {
 		_ = out.Write([]string{
 			day.Day,
@@ -73,6 +73,8 @@ func writeCSV(w io.Writer, report actions.Report) error {
 			strconv.FormatInt(day.Cancelled, 10),
 			rupees(day.RevenuePaisa),
 			rupees(day.UnpaidPaisa),
+			rupees(day.ExpensesPaisa),
+			rupees(day.ProfitPaisa),
 		})
 	}
 	out.Flush()

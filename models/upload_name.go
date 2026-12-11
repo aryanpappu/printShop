@@ -12,6 +12,13 @@ var uploadExtensions = map[string]string{
 	"image/jpeg":      ".jpg",
 	"image/png":       ".png",
 	"image/webp":      ".webp",
+	// Office files as the customer sent them (see pages.OfficeTypes).
+	"application/vnd.openxmlformats-officedocument.wordprocessingml.document":   ".docx",
+	"application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
+	"application/msword":                              ".doc",
+	"application/vnd.ms-powerpoint":                   ".ppt",
+	"application/vnd.oasis.opendocument.text":         ".odt",
+	"application/vnd.oasis.opendocument.presentation": ".odp",
 }
 
 // DownloadName is the name staff save the file under: the customer's name

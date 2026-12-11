@@ -5,6 +5,7 @@ import CallOutlinedIcon from '@mui/icons-material/CallOutlined';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import IosShareIcon from '@mui/icons-material/IosShare';
+import FaceOutlinedIcon from '@mui/icons-material/FaceOutlined';
 import PhotoLibraryOutlinedIcon from '@mui/icons-material/PhotoLibraryOutlined';
 import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
 import Box from '@mui/material/Box';
@@ -25,7 +26,12 @@ import StatusPill from '@/components/StatusPill';
 import PublicLayout from '@/layouts/PublicLayout';
 import { bindingLabels, colorLabels, npr, paperLabels, sidesLabels, telHref } from '@/lib/format';
 import type { Order, OrderStatus, Shop } from '@/types';
+import OrderDiscount from '@/components/OrderDiscount';
 import ServiceLines from '@/components/ServiceLines';
+import ShopHoursCard from '@/components/orders/ShopHoursCard';
+import type { ShopHours } from '@/types';
+import CustomerPayment, { paidLabel } from '@/components/payments/CustomerPayment';
+import type { CustomerPayment as CustomerPaymentProps } from '@/types/payments';
 
 const steps: OrderStatus[] = ['PENDING', 'PRINTING', 'READY', 'COLLECTED'];
 const stepLabels: Partial<Record<OrderStatus, string>> = {
@@ -47,11 +53,20 @@ interface Props {
     // How many of the shop's orders placed earlier are still waiting or
     // printing; null once this order is ready or finished.
     queue_ahead?: number | null;
+    /** The shop's opening hours, closures and map link. */
+    shop_hours?: ShopHours | null;
+    /** How the customer can pay (components/payments/CustomerPayment). */
+    payment?: CustomerPaymentProps | null;
 }
 
-export default function Show({ order, queue_ahead: ahead = null }: Props) {
+export default function Show({
+    order,
+    queue_ahead: ahead = null,
+    shop_hours: shopHours = null,
+    payment = null,
+}: Props) {
     const open = order.status !== 'COLLECTED' && order.status !== 'CANCELLED';
-    const { stop } = usePoll(5000, { only: ['order', 'queue_ahead'] }, { autoStart: open });
+    const { stop } = usePoll(5000, { only: ['order', 'queue_ahead', 'payment'] }, { autoStart: open });
 
     // The poll keeps running after the page loads, so stop it once the order
     // is collected or cancelled: nothing will change after that.
@@ -144,8 +159,8 @@ export default function Show({ order, queue_ahead: ahead = null }: Props) {
                                 title={item.upload?.original_name}
                                 detail={
                                     <>
-                                        {item.page_count} pages × {item.copies} · {colorLabels[item.color_mode]} ·{' '}
-                                        {sidesLabels[item.sides]}
+                                        {item.page_count} pages{item.page_range ? ` (${item.page_range})` : ''} ×{' '}
+                                        {item.copies} · {colorLabels[item.color_mode]} · {sidesLabels[item.sides]}
                                         {item.binding !== 'NONE' && ` · ${bindingLabels[item.binding]}`}
                                     </>
                                 }
@@ -165,11 +180,28 @@ export default function Show({ order, queue_ahead: ahead = null }: Props) {
                                 amount={npr(order.collage_paisa)}
                             />
                         )}
+                        {(order.items ?? [])
+                            .filter((i) => i.kind === 'pp_photo')
+                            .map((item) => (
+                                <ItemRow
+                                    key={item.id}
+                                    icon={<FaceOutlinedIcon fontSize="small" />}
+                                    title="Passport-size photos"
+                                    detail={`${(item.photos_per_sheet ?? 8) * item.copies} photos, ${item.photos_per_sheet ?? 8} on each of ${item.copies} sheet${item.copies === 1 ? '' : 's'}`}
+                                    amount={npr(item.subtotal_paisa)}
+                                />
+                            ))}
                     </Stack>
                     {(order.service_lines ?? []).length > 0 && (
                         <Box sx={{ mt: 1.5 }}>
                             <ServiceLines lines={order.service_lines ?? []} />
                         </Box>
+                    )}
+                    <OrderDiscount order={order} />
+                    {order.student && (
+                        <Typography variant="caption" component="p" color="text.secondary">
+                            Please show your student ID at the counter.
+                        </Typography>
                     )}
                     <Divider sx={{ mt: 1 }} />
                     <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ pt: 1.5 }}>
@@ -185,15 +217,21 @@ export default function Show({ order, queue_ahead: ahead = null }: Props) {
                         sx={{ color: order.payment_status === 'PAID' ? 'success.main' : 'text.secondary' }}
                     >
                         {order.payment_status === 'PAID'
-                            ? 'Paid at the counter'
+                            ? paidLabel(order.payment_method)
                             : 'Pay at the counter when you collect'}
                     </Typography>
                 </CardContent>
             </Card>
 
+            <CustomerPayment order={order} payment={payment} />
+
             {open && <SaveLink code={order.code} texted={Boolean(order.customer_phone)} />}
 
             {order.shop && <ShopContact shop={order.shop} />}
+
+            <Box sx={{ mt: 3 }}>
+                <ShopHoursCard hours={shopHours} />
+            </Box>
 
             <Stack spacing={1.5} alignItems="center" sx={{ mt: 3 }}>
                 {order.shop && (

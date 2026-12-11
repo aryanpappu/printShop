@@ -18,6 +18,8 @@ import Typography from '@mui/material/Typography';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 
+import BsMonthPicker, { BsDay } from '@/components/dates/BsMonthPicker';
+import ReportInsights from '@/components/reports/ReportInsights';
 import StaffLayout from '@/layouts/StaffLayout';
 import { addDays, dayLabel, shopToday } from '@/lib/dates';
 import { colorLabels, npr, paperLabels } from '@/lib/format';
@@ -68,6 +70,12 @@ export default function Reports({ shop, report }: Props) {
         { label: 'Cancelled', value: number.format(totals.cancelled) },
         { label: 'Revenue collected', value: npr(totals.revenue_paisa), tone: 'success.main' },
         { label: 'Unpaid outstanding', value: npr(totals.unpaid_paisa), tone: 'error.main' },
+        { label: 'Expenses', value: npr(totals.expenses_paisa ?? 0) },
+        {
+            label: 'Profit (collected − expenses)',
+            value: npr(totals.profit_paisa ?? 0),
+            tone: (totals.profit_paisa ?? 0) < 0 ? 'error.main' : 'success.main',
+        },
     ];
 
     return (
@@ -140,6 +148,7 @@ export default function Reports({ shop, report }: Props) {
                             );
                         })}
                     </Stack>
+                    <BsMonthPicker from={report.from} onPick={show} />
                 </CardContent>
             </Card>
 
@@ -192,7 +201,10 @@ export default function Reports({ shop, report }: Props) {
                                     hover
                                     sx={{ color: day.orders === 0 ? 'text.disabled' : undefined }}
                                 >
-                                    <TableCell>{dayLabel(day.day)}</TableCell>
+                                    <TableCell>
+                                        {dayLabel(day.day)}
+                                        <BsDay day={day.day} />
+                                    </TableCell>
                                     <TableCell align="right">{number.format(day.orders)}</TableCell>
                                     <TableCell align="right">{number.format(day.collected)}</TableCell>
                                     <TableCell align="right">{number.format(day.cancelled)}</TableCell>
@@ -260,6 +272,7 @@ export default function Reports({ shop, report }: Props) {
                     </TableContainer>
                 )}
             </Box>
+            <ReportInsights insights={report.insights} />
         </StaffLayout>
     );
 }

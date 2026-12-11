@@ -4,6 +4,7 @@ package orderzip
 
 import (
 	"archive/zip"
+	"bytes"
 	"cmp"
 	"fmt"
 	"io"
@@ -16,11 +17,12 @@ import (
 	"unicode"
 
 	"go.laravel.com/model"
-	"go.laravel.com/storage"
 	"go.laravel.com/web"
 
+	"app/handlers/ppsheets"
 	"app/handlers/shoporders"
 	"app/models"
+	"app/support/files"
 )
 
 // extensions names a file by what its bytes are, never by the name the
@@ -36,6 +38,9 @@ var extensions = map[string]string{
 type Entry struct {
 	Name string
 	Path string
+	// PPSheet is set for a passport-size photo sheet, whose print-ready PDF
+	// is made from the photo as the ZIP is written (Path is the photo).
+	PPSheet *models.OrderItem
 }
 
 // Show streams the order's files that are still stored. Files the retention
@@ -59,12 +64,27 @@ func Show(r *web.Request) *web.Response {
 		return web.Abortf(http.StatusGone, "This order's files were deleted after it was finished, as Chhapo keeps customers' files only for a few days. Ask the customer to send them again.")
 	}
 
-	disk := storage.Use("local")
+	disk := files.Disk(r)
 	modified := order.CreatedAt
 
 	return web.StreamDownload("order-"+order.Code+".zip", func(w io.Writer) error {
 		archive := zip.NewWriter(w)
 		for _, entry := range entries {
+			if entry.PPSheet != nil {
+				pdf, err := ppsheets.Render(r, order, *entry.PPSheet)
+				if err != nil {
+					slog.WarnContext(r, "Couldn't lay out a PP photo sheet.", "order", order.ID, "error", err)
+					missing = append(missing, entry.Name)
+
+					continue
+				}
+				if err := add(archive, bytes.NewReader(pdf), entry.Name, modified); err != nil {
+					return err
+				}
+
+				continue
+			}
+
 			file, err := disk.ReadStream(r, entry.Path)
 			if err != nil {
 				// A file gone from the disk without being marked purged is
@@ -77,6 +97,16 @@ func Show(r *web.Request) *web.Response {
 			err = add(archive, file, entry.Name, modified)
 			_ = file.Close()
 			if err != nil {
+				return err
+			}
+		}
+
+		if settings := PrintSettings(items); settings != "" {
+			note, err := archive.CreateHeader(&zip.FileHeader{Name: "PRINT SETTINGS.txt", Method: zip.Deflate, Modified: modified})
+			if err != nil {
+				return err
+			}
+			if _, err := io.WriteString(note, settings); err != nil {
 				return err
 			}
 		}
@@ -110,8 +140,11 @@ func add(archive *zip.Writer, file io.Reader, name string, modified time.Time) e
 }
 
 // Entries names each stored file of an order in the ZIP: documents numbered
-// in the order the customer added them, then the photo-sheet photos. It
-// returns the names of files that are no longer stored separately.
+// in the order the customer added them, then the photo-sheet photos. A Word
+// or PowerPoint file is in the ZIP as the PDF it was converted to, which is
+// what prints, with the file the customer sent under originals/. A PP photo
+// sheet is its print-ready PDF. It returns the names of files that are no
+// longer stored separately.
 func Entries(items []models.OrderItem) ([]Entry, []string) {
 	items = slices.Clone(items)
 	slices.SortFunc(items, func(a, b models.OrderItem) int { return cmp.Compare(a.ID, b.ID) })
@@ -125,20 +158,35 @@ func Entries(items []models.OrderItem) ([]Entry, []string) {
 		}
 
 		ext := cmp.Or(extensions[item.Upload.ContentType], ".bin")
-		var name string
-		if item.Kind == models.CollagePhoto {
+		var name, original string
+		switch item.Kind {
+		case models.CollagePhoto:
 			photo++
 			name = fmt.Sprintf("photo-sheet/photo-%02d%s", photo, ext)
-		} else {
+		case models.PPPhoto:
+			name = fmt.Sprintf("pp-photos/pp-photos-%dx%d.pdf", ppPerSheet(item), item.Copies)
+		default:
 			document++
-			name = fmt.Sprintf("%02d %s%s", document, SafeBaseName(item.Upload.OriginalName), ext)
+			base := fmt.Sprintf("%02d %s", document, SafeBaseName(item.Upload.OriginalName))
+			name = base + ext
+			if item.Upload.IsConverted() {
+				name = base + ".pdf"
+				original = "originals/" + base + cmp.Or(models.UploadExtension(item.Upload.ContentType), ".bin")
+			}
 		}
 
 		if item.Upload.PurgedAt != nil {
 			missing = append(missing, name)
 			continue
 		}
-		entries = append(entries, Entry{Name: name, Path: item.Upload.Path})
+		switch {
+		case item.Kind == models.PPPhoto:
+			entries = append(entries, Entry{Name: name, Path: item.Upload.Path, PPSheet: &item})
+		case original != "":
+			entries = append(entries, Entry{Name: name, Path: item.Upload.PrintPath()}, Entry{Name: original, Path: item.Upload.Path})
+		default:
+			entries = append(entries, Entry{Name: name, Path: item.Upload.Path})
+		}
 	}
 
 	return entries, missing
@@ -169,4 +217,60 @@ func SafeBaseName(name string) string {
 	}
 
 	return cmp.Or(safe, "file")
+}
+
+func ppPerSheet(item models.OrderItem) int64 {
+	if item.PhotosPerSheet == nil {
+		return 8
+	}
+
+	return *item.PhotosPerSheet
+}
+
+// PrintSettings lists how to print each document, numbered as in the ZIP,
+// so staff working from the ZIP alone print the right pages. It's empty for
+// an order with no documents.
+func PrintSettings(items []models.OrderItem) string {
+	items = slices.Clone(items)
+	slices.SortFunc(items, func(a, b models.OrderItem) int { return cmp.Compare(a.ID, b.ID) })
+
+	var b strings.Builder
+	document := 0
+	for _, item := range items {
+		if item.Upload == nil || item.Kind == models.CollagePhoto || item.Kind == models.PPPhoto {
+			continue
+		}
+		document++
+
+		pages := "all pages"
+		if item.PageRange != nil && *item.PageRange != "" {
+			pages = "pages " + *item.PageRange
+		}
+		colour := "black & white"
+		if item.ColorMode == "COLOR" {
+			colour = "colour"
+		}
+		sides := "single-sided"
+		if item.Sides == "DOUBLE" {
+			sides = "double-sided"
+		}
+		binding := "no binding"
+		if item.Binding != "" && item.Binding != "NONE" {
+			binding = strings.ToLower(string(item.Binding)) + " binding"
+		}
+
+		fmt.Fprintf(&b, "%02d %s\r\n   Print: %s (%d page(s)), %d cop(ies), %s, %s, %s\r\n\r\n",
+			document, SafeBaseName(item.Upload.OriginalName), pages, item.PageCount, item.Copies, colour, sides, binding)
+	}
+	for _, item := range items {
+		if item.Kind == models.PPPhoto {
+			fmt.Fprintf(&b, "Passport-size photos: %d per A4 sheet, %d sheet(s), print at 100%% (actual size) and cut on the marks\r\n\r\n",
+				ppPerSheet(item), item.Copies)
+		}
+	}
+	if b.Len() == 0 {
+		return ""
+	}
+
+	return "How to print each file in this ZIP:\r\n\r\n" + b.String()
 }
