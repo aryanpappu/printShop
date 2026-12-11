@@ -562,7 +562,7 @@ export const en = {
     'settings.price_format': '{label}: enter a price in rupees, such as 2 or 2.50, using a dot for paisa.',
     'settings.price_max': '{label}: the price can be at most {max}.',
     'settings.photo_fee': 'Photo sheet fee',
-    'settings.title': 'Prices &amp; QR code',
+    'settings.title': 'Prices & QR code',
     'settings.lead': 'Set what you charge and print the poster customers scan to order.',
     'settings.fix': 'Please fix the following',
     'settings.shop_details': 'Shop details',

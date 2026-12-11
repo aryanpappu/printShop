@@ -119,3 +119,11 @@ describe('t', () => {
         expect(latinDigits('१२.५०')).toBe('12.50');
     });
 });
+
+describe('message text', () => {
+    test('has no HTML entities, since React shows them as typed', () => {
+        for (const [key, value] of Object.entries({ ...en, ...ne })) {
+            expect(value, key).not.toMatch(/&(amp|lt|gt|quot|apos|#\d+);/);
+        }
+    });
+});
