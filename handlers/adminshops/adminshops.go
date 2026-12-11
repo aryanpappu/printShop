@@ -13,6 +13,7 @@ import (
 	"app/actions"
 	customerorders "app/handlers/orders"
 	"app/models"
+	"app/support/audit"
 )
 
 type StoreShop struct {
@@ -152,6 +153,11 @@ func Update(r *web.Request) *web.Response {
 	if err := model.Update(r, &shop, db.Values{"accepting_orders": *form.AcceptingOrders}); err != nil {
 		return web.Fail(err)
 	}
+
+	audit.Record(r, audit.Entry{
+		Action: audit.ShopOrdersToggled, ShopID: new(shop.ID), SubjectType: "shop", SubjectID: audit.ID(shop.ID),
+		Details: map[string]any{"accepting_orders": *form.AcceptingOrders},
+	})
 
 	state := "paused"
 	if *form.AcceptingOrders {

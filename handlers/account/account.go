@@ -9,8 +9,10 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
+	"app/handlers/twofactor"
 	"app/models"
 	"app/services"
+	"app/support/audit"
 )
 
 // DemoLoginLocked is the answer when someone tries to change a demo login's
@@ -49,8 +51,9 @@ func Edit(r *web.Request) *web.Response {
 	}
 
 	return inertia.Render("Staff/Account", inertia.Props{
-		"user": user,
-		"shop": shop,
+		"user":       user,
+		"shop":       shop,
+		"two_factor": twofactor.StateOf(r, user),
 	})
 }
 
@@ -65,8 +68,15 @@ func Update(r *web.Request) *web.Response {
 	if form.Email != user.Email && services.From(r).Demo.IsDemoLogin(user.Email) {
 		return web.Invalid("email", DemoLoginLocked)
 	}
+	previous := user.Email
 	if err := model.Update(r, user, db.Values{"name": form.Name, "email": form.Email}); err != nil {
 		return web.Fail(err)
+	}
+	if previous != form.Email {
+		audit.Record(r, audit.Entry{
+			Action: audit.AccountUpdated, SubjectType: "user", SubjectID: audit.ID(user.ID),
+			Details: map[string]any{"email_from": previous, "email_to": form.Email},
+		})
 	}
 
 	inertia.Flash(r, "toast", "Account details saved.")

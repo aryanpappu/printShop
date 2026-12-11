@@ -115,6 +115,7 @@ func Show(r *web.Request) *web.Response {
 		"shop":      shop,
 		"order":     order,
 		"time_zone": actions.ShopTimeZone,
+		"payment":   actions.StaffPaymentOf(order),
 	})
 }
 

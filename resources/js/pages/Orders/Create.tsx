@@ -3,7 +3,6 @@ import AddIcon from '@mui/icons-material/Add';
 import AddPhotoAlternateOutlinedIcon from '@mui/icons-material/AddPhotoAlternateOutlined';
 import CloseIcon from '@mui/icons-material/Close';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
-import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import RemoveIcon from '@mui/icons-material/Remove';
 import SendIcon from '@mui/icons-material/Send';
@@ -14,9 +13,11 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import ButtonBase from '@mui/material/ButtonBase';
 import Card from '@mui/material/Card';
+import Checkbox from '@mui/material/Checkbox';
 import Chip from '@mui/material/Chip';
 import CircularProgress from '@mui/material/CircularProgress';
 import Container from '@mui/material/Container';
+import FormControlLabel from '@mui/material/FormControlLabel';
 import IconButton from '@mui/material/IconButton';
 import LinearProgress from '@mui/material/LinearProgress';
 import Paper from '@mui/material/Paper';
@@ -27,7 +28,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, Dispatch, FormEvent, ReactNode, SetStateAction } from 'react';
 
 import Choice from '@/components/Choice';
+import FileThumb, { officeKind } from '@/components/files/FileThumb';
+import PPPhotoSection from '@/components/orders/PPPhotoSection';
+import ShopHoursNotice from '@/components/orders/ShopHoursNotice';
 import PublicLayout from '@/layouts/PublicLayout';
+import { parsePageRange } from '@/lib/pageRanges';
+import { discountLabel, orderDiscount, ppPhotoCost } from '@/lib/pricing';
+import { useServiceWorker } from '@/lib/serviceWorker';
 import { bindingLabels, colorLabels, isNepaliMobile, npr, paperLabels, sidesLabels } from '@/lib/format';
 import {
     cheapestPage,
@@ -41,14 +48,30 @@ import {
     offeredSizes,
     offersCollage,
 } from '@/lib/pricing';
-import { acceptedTypes, checkFile, formatSize, photoTypes, pool, shrinkPhoto, uploadFile } from '@/lib/uploads';
-import type { OrderMode, PaperSize, Prices, PrintSettings, Shop, Upload } from '@/types';
+import {
+    acceptList,
+    acceptedTypes,
+    checkFile,
+    formatSize,
+    isOfficeFile,
+    officeTypes,
+    photoTypes,
+    pool,
+    shrinkPhoto,
+    uploadFile,
+    waitForConversion,
+} from '@/lib/uploads';
+import type { OrderMode, PaperSize, PPPhotoOptions, Prices, PrintSettings, Shop, ShopHours, Upload } from '@/types';
 
 interface Props {
     shop: Shop;
     prices: Prices;
     photos_per_collage_sheet: number;
     max_upload_kb?: number;
+    /** Whether Word/PowerPoint files are accepted (OFFICE_CONVERSION). */
+    office_files?: boolean;
+    pp_photos?: PPPhotoOptions;
+    shop_hours?: ShopHours | null;
 }
 
 interface FileEntry {
@@ -63,13 +86,17 @@ interface FileEntry {
     preparing?: boolean;
     progress: number;
     settings: PrintSettings;
+    /** Pages to print as typed, such as "1-5, 8"; empty for all pages. */
+    pageRange: string;
+    /** Whether the file is a Word/PowerPoint file (converted to PDF on the server). */
+    office?: boolean;
 }
 
 type SetList = Dispatch<SetStateAction<FileEntry[]>>;
 
 const defaults: PrintSettings = { copies: 1, color_mode: 'BW', sides: 'SINGLE', binding: 'NONE' };
 const maxCopies = 500;
-const placedKeys = /^(shop|items|customer_name|customer_phone|note|collage_upload_ids(\.\d+)?)$/;
+const placedKeys = /^(shop|items|customer_name|customer_phone|note|collage_upload_ids(\.\d+)?|pp_photo(\..+)?)$/;
 const itemKey = /^items\.(\d+)(\.|$)/;
 
 export default function Create({
@@ -77,7 +104,13 @@ export default function Create({
     prices,
     photos_per_collage_sheet: perSheet,
     max_upload_kb: maxKb = 25600,
+    office_files: officeFiles = false,
+    pp_photos: ppOptions,
+    shop_hours: shopHours,
 }: Props) {
+    const documentTypes = officeFiles ? [...acceptedTypes, ...officeTypes] : acceptedTypes;
+    const ppSetPrice = shop.pp_set_paisa ?? null;
+    const ppOffered = Boolean(ppOptions) && ppSetPrice !== null;
     const open = shop.accepting_orders !== false;
     const sizes = offeredSizes(prices);
     const [paperSize, setPaperSize] = useState<PaperSize>(sizes.includes('A4') ? 'A4' : (sizes[0] ?? 'A4'));
@@ -85,10 +118,15 @@ export default function Create({
     const [uniform, setUniform] = useState<PrintSettings>(() => fitSettings(prices, paperSize, defaults));
     const [files, setFiles] = useState<FileEntry[]>([]);
     const [photos, setPhotos] = useState<FileEntry[]>([]);
+    // At most one passport-size photo, kept as a list so it shares the upload code.
+    const [ppPhotos, setPPPhotos] = useState<FileEntry[]>([]);
+    const [ppPerSheet, setPPPerSheet] = useState(ppOptions?.per_sheet[0] ?? 8);
+    const [ppSheets, setPPSheets] = useState(1);
     const [name, setName] = useState('');
     const [phone, setPhone] = useState('');
     const [phoneTouched, setPhoneTouched] = useState(false);
     const [note, setNote] = useState('');
+    const [student, setStudent] = useState(false);
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [sending, setSending] = useState(false);
     const fileInput = useRef<HTMLInputElement>(null);
@@ -100,29 +138,62 @@ export default function Create({
     const sentKeys = useRef<string[]>([]);
     const run = useMemo(() => pool(3), []);
 
+    const unmounted = useRef(false);
+
     useEffect(() => {
         const urls = previews.current;
-        return () => urls.forEach((url) => URL.revokeObjectURL(url));
+        unmounted.current = false;
+        return () => {
+            unmounted.current = true;
+            urls.forEach((url) => URL.revokeObjectURL(url));
+        };
     }, []);
 
     const update = (setList: SetList, key: string, change: Partial<FileEntry>) =>
         setList((list) => list.map((e) => (e.key === key ? { ...e, ...change } : e)));
 
-    const send = (setList: SetList, key: string, original: File) =>
-        run(async () => {
-            if (removed.current.has(key)) return;
-            update(setList, key, { error: undefined, progress: 0, preparing: true });
+    const send = async (setList: SetList, key: string, original: File) => {
+        const upload = await run(async () => {
+            if (removed.current.has(key)) return null;
+            update(setList, key, { error: undefined, upload: undefined, progress: 0, preparing: true });
             const file = await shrinkPhoto(original);
-            if (removed.current.has(key)) return;
+            if (removed.current.has(key)) return null;
             update(setList, key, { file, preparing: false });
             try {
-                const upload = await uploadFile(shop.slug, file, (progress) => update(setList, key, { progress }));
-                update(setList, key, { upload, progress: 1 });
+                const sent = await uploadFile(shop.slug, file, (progress) => update(setList, key, { progress }));
+                update(setList, key, { upload: sent, progress: 1 });
+                return sent;
             } catch (error) {
                 const message = error instanceof Error ? error.message : 'Upload failed. Please tap Retry.';
                 update(setList, key, { error: message });
+                return null;
             }
         });
+
+        // A Word or PowerPoint file is converted to PDF on the server; wait for
+        // its page count without holding an upload slot.
+        if (upload?.status !== 'converting') return;
+        try {
+            const done = await waitForConversion(
+                shop.slug,
+                upload,
+                () => unmounted.current || removed.current.has(key),
+            );
+            if (!done) return;
+            if (done.status === 'failed') {
+                update(setList, key, {
+                    upload: undefined,
+                    error:
+                        done.failure ?? 'We couldn’t turn this file into a PDF. Please save it as a PDF and add that.',
+                });
+            } else {
+                update(setList, key, { upload: done });
+            }
+        } catch (error) {
+            const message = error instanceof Error ? error.message : 'Converting failed. Please tap Retry.';
+            update(setList, key, { upload: undefined, error: message });
+        }
+    };
 
     const add = (event: ChangeEvent<HTMLInputElement>, setList: SetList, allowed: string[]) => {
         const picked = Array.from(event.target.files ?? []);
@@ -144,6 +215,8 @@ export default function Create({
                 preparing: !problem,
                 progress: 0,
                 settings: fitSettings(prices, paperSize, defaults),
+                pageRange: '',
+                office: isOfficeFile(file),
             };
         });
         setList((list) => [...list, ...entries]);
@@ -161,6 +234,13 @@ export default function Create({
         setList((list) => list.filter((e) => e.key !== entry.key));
     };
 
+    // Picking a new passport-size photo replaces the one before.
+    const pickPPPhoto = (event: ChangeEvent<HTMLInputElement>) => {
+        if ((event.target.files?.length ?? 0) === 0) return;
+        ppPhotos.forEach((entry) => remove(setPPPhotos, entry));
+        add(event, setPPPhotos, photoTypes);
+    };
+
     const retry = (setList: SetList, entry: FileEntry) => {
         if (entry.file) void send(setList, entry.key, entry.file);
     };
@@ -175,23 +255,44 @@ export default function Create({
         setFiles((list) => list.map((e) => (e.key === key ? { ...e, settings: { ...e.settings, ...change } } : e)));
 
     const settingsOf = (entry: FileEntry) => (mode === 'UNIFORM' ? uniform : entry.settings);
-    const readyFiles = files.filter((f) => f.upload);
-    const readyPhotos = photos.filter((p) => p.upload);
-    const everything = [...files, ...photos];
+    const isReady = (entry: FileEntry) => Boolean(entry.upload) && entry.upload!.status !== 'converting';
+    const readyFiles = files.filter(isReady);
+    const readyPhotos = photos.filter(isReady);
+    const ppPhoto = ppOffered ? (ppPhotos[0] ?? null) : null;
+    const readyPP = ppPhoto && isReady(ppPhoto) ? ppPhoto : null;
+    const everything = [...files, ...photos, ...(ppPhoto ? [ppPhoto] : [])];
     const inFlight = everything.filter((e) => !e.upload && !e.error);
+    const converting = files.filter((f) => f.upload?.status === 'converting');
+    // The pages of each ready file that print, from its page range.
+    const rangeOf = (entry: FileEntry) => parsePageRange(entry.pageRange, entry.upload?.page_count ?? 0);
+    const printedPages = (entry: FileEntry) => {
+        const range = rangeOf(entry);
+        return range.ok ? range.selection.pages : entry.upload!.page_count;
+    };
+    const badRange = readyFiles.some((f) => !rangeOf(f).ok);
     const uploading = inFlight.length > 0;
     const failed = everything.some((e) => e.error);
     const collageOffered = offersCollage(prices, paperSize);
     const phoneInvalid = phone.trim() !== '' && !isNepaliMobile(phone);
 
-    const total = useMemo(() => {
+    const total = (() => {
         const items = readyFiles.reduce(
-            (sum, f) =>
-                sum + itemCost(prices, paperSize, f.upload!.page_count, mode === 'UNIFORM' ? uniform : f.settings),
+            (sum, f) => sum + itemCost(prices, paperSize, printedPages(f), mode === 'UNIFORM' ? uniform : f.settings),
             0,
         );
-        return items + collageCost(prices, paperSize, readyPhotos.length, perSheet);
-    }, [readyFiles, readyPhotos.length, prices, paperSize, mode, uniform, perSheet]);
+        const pp = readyPP && ppSetPrice !== null ? ppPhotoCost(ppSetPrice, ppPerSheet, ppSheets) : 0;
+        return items + collageCost(prices, paperSize, readyPhotos.length, perSheet) + pp;
+    })();
+    // Bulk tiers and the student rate come off the printing only; the
+    // server works the discount out again.
+    const discount = orderDiscount(
+        prices,
+        paperSize,
+        readyFiles.map((f) => ({ pages: printedPages(f), settings: mode === 'UNIFORM' ? uniform : f.settings })),
+        student,
+    );
+    const studentPercent = prices.discounts?.student_percent ?? 0;
+    useServiceWorker();
 
     const fileErrors: Record<string, string[]> = {};
     const otherErrors: string[] = [];
@@ -215,6 +316,8 @@ export default function Create({
             return `Uploading… ${percent}%`;
         }
         if (failed) return 'Retry or remove the file that didn’t upload';
+        if (converting.length > 0) return 'Converting your file to PDF…';
+        if (badRange) return 'Check the pages you chose';
         if (readyPhotos.length > 0 && !collageOffered)
             return `Photo sheets aren't available on ${paperLabels[paperSize]} paper`;
         if (name.trim() === '') return 'Enter your name';
@@ -232,6 +335,9 @@ export default function Create({
         setSending(true);
         setErrors({});
         sentKeys.current = readyFiles.map((f) => f.key);
+        const pp = readyPP?.upload
+            ? { upload_id: readyPP.upload.id, per_sheet: ppPerSheet, sheets: ppSheets }
+            : undefined;
         router.post(
             `/s/${shop.slug}/orders`,
             {
@@ -240,8 +346,14 @@ export default function Create({
                 paper_size: paperSize,
                 mode,
                 note: note.trim() === '' ? null : note,
-                items: readyFiles.map((f) => ({ upload_id: f.upload!.id, ...settingsOf(f) })),
+                items: readyFiles.map((f) => ({
+                    upload_id: f.upload!.id,
+                    ...settingsOf(f),
+                    page_range: rangeOf(f).ok ? f.pageRange.trim() : f.pageRange,
+                })),
+                ...(pp ? { pp_photo: pp } : {}),
                 collage_upload_ids: readyPhotos.map((p) => p.upload!.id),
+                student: studentPercent > 0 && student,
             },
             {
                 onError: (errs) => setErrors(errs),
@@ -252,6 +364,14 @@ export default function Create({
 
     const sheets = collageSheets(readyPhotos.length, perSheet);
     const failedPhotos = photos.filter((p) => p.error);
+    const ppErrors = Object.entries(errors)
+        .filter(([key]) => key === 'pp_photo' || key.startsWith('pp_photo.'))
+        .map(([, message]) => message);
+    const setRange = (key: string, pageRange: string) =>
+        setFiles((list) => list.map((e) => (e.key === key ? { ...e, pageRange } : e)));
+    const documentHint = officeFiles
+        ? `PDF, Word, PowerPoint, JPG, PNG or WebP, up to ${formatSize(maxKb * 1024)} each. Photos print one per page.`
+        : `PDF, JPG, PNG or WebP, up to ${formatSize(maxKb * 1024)} each. Photos print one per page.`;
 
     return (
         <PublicLayout title={shop.name}>
@@ -266,6 +386,7 @@ export default function Create({
                             {shop.address}
                         </Typography>
                     )}
+                    <ShopHoursNotice hours={shopHours} ordering={open && sizes.length > 0} />
                     {(!open || errors.shop || sizes.length === 0) && (
                         <Stack spacing={1.5} sx={{ mt: 2 }}>
                             {!open && (
@@ -288,11 +409,7 @@ export default function Create({
                     )}
                 </Box>
 
-                <Section
-                    step={1}
-                    title="Add your files"
-                    hint={`PDF, JPG, PNG or WebP, up to ${formatSize(maxKb * 1024)} each. Photos print one per page.`}
-                >
+                <Section step={1} title="Add your files" hint={documentHint}>
                     {files.length > 0 && (
                         <Stack component="ul" spacing={1} sx={{ listStyle: 'none', p: 0, m: 0, mb: 1 }}>
                             {files.map((file) => (
@@ -306,7 +423,7 @@ export default function Create({
                                     }}
                                 >
                                     <Stack direction="row" spacing={1.5} alignItems="center">
-                                        <FileBadge entry={file} />
+                                        <FileBadge entry={file} slug={shop.slug} />
                                         <Box sx={{ flex: 1, minWidth: 0 }}>
                                             <Typography variant="body2" fontWeight={600} noWrap title={file.name}>
                                                 {file.name}
@@ -317,20 +434,13 @@ export default function Create({
                                                 onRetry={() => retry(setFiles, file)}
                                             />
                                         </Box>
-                                        {file.upload && (
+                                        {isReady(file) && (
                                             <Typography
                                                 variant="body2"
                                                 fontWeight={700}
                                                 sx={{ color: 'primary.dark', whiteSpace: 'nowrap' }}
                                             >
-                                                {npr(
-                                                    itemCost(
-                                                        prices,
-                                                        paperSize,
-                                                        file.upload.page_count,
-                                                        settingsOf(file),
-                                                    ),
-                                                )}
+                                                {npr(itemCost(prices, paperSize, printedPages(file), settingsOf(file)))}
                                             </Typography>
                                         )}
                                         <IconButton
@@ -342,6 +452,13 @@ export default function Create({
                                             <CloseIcon fontSize="small" />
                                         </IconButton>
                                     </Stack>
+                                    {isReady(file) && file.upload!.page_count > 1 && (
+                                        <PageRangeField
+                                            value={file.pageRange}
+                                            total={file.upload!.page_count}
+                                            onChange={(value) => setRange(file.key, value)}
+                                        />
+                                    )}
                                     {fileErrors[file.key]?.map((message) => (
                                         <ErrorText key={message}>{message}</ErrorText>
                                     ))}
@@ -352,10 +469,10 @@ export default function Create({
                     <input
                         ref={fileInput}
                         type="file"
-                        accept={acceptedTypes.join(',')}
+                        accept={acceptList(documentTypes)}
                         multiple
                         hidden
-                        onChange={(e) => add(e, setFiles, acceptedTypes)}
+                        onChange={(e) => add(e, setFiles, documentTypes)}
                     />
                     <AddButton
                         color="primary"
@@ -431,11 +548,9 @@ export default function Create({
                                         <Typography variant="body2" fontWeight={600} noWrap sx={{ flex: 1 }}>
                                             {file.name}
                                         </Typography>
-                                        {file.upload && (
+                                        {isReady(file) && (
                                             <Typography variant="body2" fontWeight={700} sx={{ color: 'primary.dark' }}>
-                                                {npr(
-                                                    itemCost(prices, paperSize, file.upload.page_count, file.settings),
-                                                )}
+                                                {npr(itemCost(prices, paperSize, printedPages(file), file.settings))}
                                             </Typography>
                                         )}
                                     </Stack>
@@ -501,7 +616,7 @@ export default function Create({
                     <input
                         ref={photoInput}
                         type="file"
-                        accept={photoTypes.join(',')}
+                        accept={acceptList(photoTypes)}
                         multiple
                         hidden
                         onChange={(e) => add(e, setPhotos, photoTypes)}
@@ -525,7 +640,44 @@ export default function Create({
                         ))}
                 </Section>
 
-                <Section step={4} title="Your details" hint="The shop calls out your name when your prints are ready.">
+                {ppOffered && ppOptions && ppSetPrice !== null && (
+                    <Section
+                        step={4}
+                        title="Passport-size photos (optional)"
+                        hint={`35 × 45 mm photos, ${npr(ppSetPrice)} for each set of ${ppOptions.photos_per_set}. The shop cuts them for you.`}
+                    >
+                        <PPPhotoSection
+                            options={ppOptions}
+                            setPrice={ppSetPrice}
+                            photo={
+                                ppPhoto && {
+                                    name: ppPhoto.name,
+                                    preview: ppPhoto.preview,
+                                    uploaded: isReady(ppPhoto),
+                                    error: ppPhoto.error,
+                                    canRetry: Boolean(ppPhoto.file),
+                                    preparing: ppPhoto.preparing,
+                                    progress: ppPhoto.progress,
+                                }
+                            }
+                            perSheet={ppPerSheet}
+                            sheets={ppSheets}
+                            disabled={!open}
+                            errors={ppErrors}
+                            onPick={pickPPPhoto}
+                            onRemove={() => ppPhoto && remove(setPPPhotos, ppPhoto)}
+                            onRetry={() => ppPhoto && retry(setPPPhotos, ppPhoto)}
+                            onPerSheet={setPPPerSheet}
+                            onSheets={(n) => setPPSheets(Math.min(ppOptions.max_sheets, Math.max(1, n)))}
+                        />
+                    </Section>
+                )}
+
+                <Section
+                    step={ppOffered ? 5 : 4}
+                    title="Your details"
+                    hint="The shop calls out your name when your prints are ready."
+                >
                     <Card sx={{ p: 2, borderRadius: 4 }}>
                         <Stack spacing={2}>
                             <TextField
@@ -561,11 +713,19 @@ export default function Create({
                                 onChange={(e) => setNote(e.target.value)}
                                 multiline
                                 minRows={2}
-                                placeholder="e.g. print pages 1 to 5 only"
+                                placeholder="e.g. staple each file separately"
                                 error={Boolean(errors.note)}
                                 helperText={errors.note}
                                 slotProps={{ htmlInput: { maxLength: 500 } }}
                             />
+                            {studentPercent > 0 && (
+                                <FormControlLabel
+                                    control={
+                                        <Checkbox checked={student} onChange={(e) => setStudent(e.target.checked)} />
+                                    }
+                                    label={`I'm a student — I'll show my ID at the counter (${studentPercent}% off printing)`}
+                                />
+                            )}
                         </Stack>
                     </Card>
                 </Section>
@@ -627,8 +787,13 @@ export default function Create({
                                 <Typography
                                     sx={{ fontSize: 22, fontWeight: 700, lineHeight: 1.2, color: 'primary.dark' }}
                                 >
-                                    {npr(total)}
+                                    {npr(total - (discount?.paisa ?? 0))}
                                 </Typography>
+                                {discount && (
+                                    <Typography variant="caption" component="p" color="success.main" noWrap>
+                                        {discountLabel(discount.kind, discount.percent)}: −{npr(discount.paisa)}
+                                    </Typography>
+                                )}
                             </Box>
                             <Button
                                 type="submit"
@@ -829,33 +994,28 @@ function PhotoTile({ photo, onRemove, onRetry }: { photo: FileEntry; onRemove: (
     );
 }
 
-function FileBadge({ entry }: { entry: FileEntry }) {
-    if (entry.preview) {
+function FileBadge({ entry, slug }: { entry: FileEntry; slug: string }) {
+    if (entry.preview) return <FileThumb image={entry.preview} />;
+
+    const upload = entry.upload;
+    if (entry.office) {
+        // A Word or PowerPoint file shows its first page once the server's PDF is ready.
+        const ready = upload && upload.status !== 'converting' && !entry.error;
         return (
-            <Box
-                component="img"
-                src={entry.preview}
-                alt=""
-                sx={{ width: 44, height: 44, flexShrink: 0, borderRadius: 2, objectFit: 'cover' }}
+            <FileThumb
+                kind={officeKind(upload?.content_type ?? entry.file?.type ?? '')}
+                pdf={
+                    ready
+                        ? {
+                              key: upload.id,
+                              url: `/api/shops/${encodeURIComponent(slug)}/uploads/${encodeURIComponent(upload.id)}/pdf`,
+                          }
+                        : undefined
+                }
             />
         );
     }
-    return (
-        <Box
-            sx={{
-                display: 'grid',
-                placeItems: 'center',
-                width: 44,
-                height: 44,
-                flexShrink: 0,
-                borderRadius: 2,
-                bgcolor: '#fef2f2',
-                color: '#b91c1c',
-            }}
-        >
-            <PictureAsPdfOutlinedIcon />
-        </Box>
-    );
+    return <FileThumb pdf={entry.file && !entry.error ? { key: entry.key, file: entry.file } : undefined} />;
 }
 
 function FileStatus({ entry, copies, onRetry }: { entry: FileEntry; copies: number; onRetry: () => void }) {
@@ -888,12 +1048,57 @@ function FileStatus({ entry, copies, onRetry }: { entry: FileEntry; copies: numb
             </Box>
         );
     }
+    if (entry.upload.status === 'converting') {
+        return (
+            <Box sx={{ pt: 0.5 }}>
+                <Typography variant="caption" color="text.secondary" component="p">
+                    Converting to PDF…
+                </Typography>
+                <LinearProgress sx={{ mt: 0.5, height: 4, borderRadius: 2 }} />
+            </Box>
+        );
+    }
     const pages = entry.upload.page_count;
+    const range = parsePageRange(entry.pageRange, pages);
+    const printed = range.ok ? range.selection.pages : pages;
     return (
         <Typography variant="caption" color="text.secondary" component="p">
-            {pages} page{pages === 1 ? '' : 's'}
+            {range.ok && range.selection.text !== ''
+                ? `${printed} of ${pages} pages`
+                : `${pages} page${pages === 1 ? '' : 's'}`}
             {copies > 1 && ` × ${copies} copies`}
+            {entry.office && ' · converted to PDF'}
         </Typography>
+    );
+}
+
+// PageRangeField takes the pages of one file to print, such as "1-5, 8",
+// and checks them against the file's page count as the customer types.
+function PageRangeField({ value, total, onChange }: { value: string; total: number; onChange: (v: string) => void }) {
+    const [touched, setTouched] = useState(false);
+    const range = parsePageRange(value, total);
+    const showError = !range.ok && (touched || value.trim().length >= 3);
+
+    return (
+        <TextField
+            size="small"
+            fullWidth
+            label="Pages to print"
+            placeholder={`All ${total} pages, or e.g. 1-${Math.min(5, total)}, ${total}`}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            onBlur={() => setTouched(true)}
+            error={showError}
+            helperText={
+                showError && !range.ok
+                    ? range.error
+                    : range.ok && range.selection.text !== ''
+                      ? `Printing ${range.selection.pages} of ${total} pages: ${range.selection.text}`
+                      : 'Leave empty to print every page.'
+            }
+            sx={{ mt: 1.5 }}
+            slotProps={{ htmlInput: { maxLength: 200, inputMode: 'text', autoComplete: 'off' } }}
+        />
     );
 }
 

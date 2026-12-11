@@ -30,7 +30,7 @@ import type { ChangeEvent, FormEvent, MouseEvent } from 'react';
 import StaffLayout from '@/layouts/StaffLayout';
 import { perUnit } from '@/lib/counter';
 import { bindingLabels, colorLabels, npr, paperLabels, sidesLabels } from '@/lib/format';
-import { itemCost } from '@/lib/pricing';
+import { discountLabel, itemCost, orderDiscount } from '@/lib/pricing';
 import type { Binding, ColorMode, PaperSize, Prices, PrintSettings, Service, Shop, Sides, Upload } from '@/types';
 
 interface Props {
@@ -90,6 +90,7 @@ export default function CounterOrderCreate({ shop, services, prices }: Props) {
     const [phone, setPhone] = useState('');
     const [note, setNote] = useState('');
     const [paidNow, setPaidNow] = useState(true);
+    const [student, setStudent] = useState(false);
     const [startAs, setStartAs] = useState<StartAs>('COLLECTED');
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [sending, setSending] = useState(false);
@@ -113,6 +114,14 @@ export default function CounterOrderCreate({ shop, services, prices }: Props) {
     const total =
         chosen.reduce((sum, s) => sum + s.price_paisa * quantities[s.id], 0) +
         readyFiles.reduce((sum, f) => sum + itemCost(prices, paperSize, f.upload!.page_count, f.settings), 0);
+    const studentPercent = prices.discounts?.student_percent ?? 0;
+    const discount = orderDiscount(
+        prices,
+        paperSize,
+        readyFiles.map((f) => ({ pages: f.upload!.page_count, settings: f.settings })),
+        student,
+    );
+    const toPay = total - (discount?.paisa ?? 0);
 
     const addFiles = async (event: ChangeEvent<HTMLInputElement>) => {
         const picked = Array.from(event.target.files ?? []);
@@ -165,6 +174,7 @@ export default function CounterOrderCreate({ shop, services, prices }: Props) {
                 })),
                 status: startAs,
                 paid_now: paidNow,
+                student: studentPercent > 0 && student,
             },
             {
                 onStart: () => setSending(true),
@@ -588,13 +598,25 @@ export default function CounterOrderCreate({ shop, services, prices }: Props) {
                             Total
                         </Typography>
                         <Typography variant="h4" component="p" sx={{ fontWeight: 700 }} aria-live="polite">
-                            {npr(total)}
+                            {npr(toPay)}
                         </Typography>
+                        {discount && (
+                            <Typography variant="body2" component="p" sx={{ color: 'success.dark', fontWeight: 600 }}>
+                                {discountLabel(discount.kind, discount.percent)}: −{npr(discount.paisa)}
+                            </Typography>
+                        )}
                         <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 2 }}>
                             {chosen.length} service{chosen.length === 1 ? '' : 's'}, {readyFiles.length} file
                             {readyFiles.length === 1 ? '' : 's'}. The server works out the final amount.
                         </Typography>
 
+                        {studentPercent > 0 && (
+                            <FormControlLabel
+                                control={<Switch checked={student} onChange={(e) => setStudent(e.target.checked)} />}
+                                label={`Student, ID checked (${studentPercent}% off printing)`}
+                                sx={{ display: 'flex' }}
+                            />
+                        )}
                         <FormControlLabel
                             control={<Switch checked={paidNow} onChange={(e) => setPaidNow(e.target.checked)} />}
                             label="Paid now (cash)"
@@ -639,7 +661,7 @@ export default function CounterOrderCreate({ shop, services, prices }: Props) {
                             disabled={blocker !== null || sending}
                             sx={{ mt: 2, minHeight: 52 }}
                         >
-                            {sending ? 'Saving…' : `Save order · ${npr(total)}`}
+                            {sending ? 'Saving…' : `Save order · ${npr(toPay)}`}
                         </Button>
                         {blocker && (
                             <Typography

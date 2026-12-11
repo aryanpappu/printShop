@@ -42,7 +42,18 @@ x-app-env: &app-env
     SESSION_DRIVER: database
     CACHE_STORE: database
     QUEUE_CONNECTION: database
-    FILESYSTEM_DISK: local
+    # local keeps files in the storage volume; s3 in a bucket (see .env.example).
+    FILESYSTEM_DISK: ${FILESYSTEM_DISK:-local}
+    AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+    AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+    AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-}
+    AWS_BUCKET: ${AWS_BUCKET:-}
+    AWS_ENDPOINT: ${AWS_ENDPOINT:-}
+    AWS_USE_PATH_STYLE_ENDPOINT: ${AWS_USE_PATH_STYLE_ENDPOINT:-false}
+    # Shops sign themselves up at /signup and wait for approval at /admin.
+    SIGNUP_ENABLED: ${SIGNUP_ENABLED:-false}
+    # Days the activity log keeps entries (0 keeps them for ever).
+    AUDIT_LOG_DAYS: ${AUDIT_LOG_DAYS:-365}
     BROADCAST_CONNECTION: log
     MAIL_MAILER: ${MAIL_MAILER:-log}
     SMS_SENDER: ${SMS_SENDER:-log}
@@ -54,6 +65,16 @@ x-app-env: &app-env
     SPARROW_FROM: ${SPARROW_FROM:-}
     # Ready texts go to +977 numbers only, unless this is true.
     SMS_ALLOW_INTERNATIONAL: ${SMS_ALLOW_INTERNATIONAL:-false}
+    # Online payments (README "What you need to set up"). The stack runs in
+    # production, which refuses eSewa's and Khalti's sandbox values.
+    PAYMENTS_ESEWA_ENABLED: ${PAYMENTS_ESEWA_ENABLED:-false}
+    ESEWA_PRODUCT_CODE: ${ESEWA_PRODUCT_CODE:-}
+    ESEWA_SECRET_KEY: ${ESEWA_SECRET_KEY:-}
+    ESEWA_FORM_URL: ${ESEWA_FORM_URL:-https://epay.esewa.com.np/api/epay/main/v2/form}
+    ESEWA_STATUS_URL: ${ESEWA_STATUS_URL:-https://epay.esewa.com.np/api/epay/transaction/status/}
+    PAYMENTS_KHALTI_ENABLED: ${PAYMENTS_KHALTI_ENABLED:-false}
+    KHALTI_SECRET_KEY: ${KHALTI_SECRET_KEY:-}
+    KHALTI_BASE_URL: ${KHALTI_BASE_URL:-https://khalti.com/api/v2/}
     # Public demo: seeds the demo shop and logins, shows them on the login
     # page, locks their email and password, and resets it all nightly.
     DEMO_MODE: ${DEMO_MODE:-false}
@@ -99,6 +120,11 @@ x-app-env: &app-env
     UPLOAD_IP_DAILY_MB: ${UPLOAD_IP_DAILY_MB:-500}
     UPLOAD_SHOP_DAILY_MB: ${UPLOAD_SHOP_DAILY_MB:-5000}
     UPLOAD_MIN_FREE_MB: ${UPLOAD_MIN_FREE_MB:-1024}
+    # Word/PowerPoint files are turned into PDFs by LibreOffice in the queue
+    # container, one at a time. Set to false (and build with OFFICE=0) to
+    # refuse them; see "Word and PowerPoint files" in README.md.
+    OFFICE_CONVERSION: ${OFFICE_CONVERSION:-true}
+    OFFICE_TIMEOUT_SECONDS: ${OFFICE_TIMEOUT_SECONDS:-120}
 
 # The Go containers run as an unprivileged user on a read-only filesystem
 # with no Linux capabilities; they write only to the storage volume and a
@@ -184,8 +210,10 @@ services:
             start_period: 180s
             retries: 3
         stop_grace_period: 60s
-        mem_limit: ${QUEUE_MEMORY_LIMIT:-256m}
-        pids_limit: 128
+        # LibreOffice converting a large PowerPoint file needs a few hundred MB
+        # on top of the worker itself.
+        mem_limit: ${QUEUE_MEMORY_LIMIT:-768m}
+        pids_limit: 256
         logging: *default-logging
 
     # Runs scheduled tasks every minute (schedule:work), such as the hourly

@@ -15,7 +15,6 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/date"
 	"go.laravel.com/model"
-	"go.laravel.com/storage"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
@@ -23,6 +22,7 @@ import (
 	"app/models"
 	"app/services"
 	"app/support/diskspace"
+	"app/support/files"
 	"app/support/pages"
 )
 
@@ -39,7 +39,9 @@ type StoreUpload struct {
 
 func (f *StoreUpload) Rules() validation.Rules {
 	return validation.For(f,
-		rule.Field(&f.File, rule.Required, rule.Mimes("pdf", "jpg", "png", "webp"), rule.Max(MaxKilobytes)),
+		// What the file is gets checked by its bytes in Store (see
+		// detect), which also knows Word and PowerPoint files.
+		rule.Field(&f.File, rule.Required, rule.Max(MaxKilobytes)),
 	)
 }
 
@@ -71,11 +73,34 @@ func Store(r *web.Request) *web.Response {
 		return web.Invalid("file", "Too many files have been sent today. Please bring the rest to the counter, or try again tomorrow.")
 	}
 
-	count, kind, err := pages.Count(r, form.File.Path(), form.File.ContentType())
+	contentType := form.File.ContentType()
+	status := models.UploadReady
+	count, kind, err := int64(0), pages.Kind(""), error(nil)
+	if _, printable := pages.Accepted[contentType]; printable {
+		count, kind, err = pages.Count(r, form.File.Path(), contentType)
+	} else {
+		contentType, err = pages.DetectOffice(r, form.File.Path())
+		kind, status = pages.Document, models.UploadConverting
+		if err == nil && !OfficeAccepted(r) {
+			release()
+
+			return web.Invalid("file", officeRefused(r))
+		}
+	}
 	if errors.Is(err, pages.ErrBusy) {
 		release()
 
 		return unavailable("The shop is busy reading other files. Please tap Retry in a few seconds.")
+	}
+	if errors.Is(err, pages.ErrUnsupported) {
+		release()
+
+		return web.Invalid("file", unsupported(r))
+	}
+	if errors.Is(err, pages.ErrTooLarge) {
+		release()
+
+		return web.Invalid("file", "This file holds too much to print here. Please save it as a PDF and upload that.")
 	}
 	if err != nil {
 		release()
@@ -83,7 +108,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Invalid("file", "We couldn't read this file. Please upload a PDF, JPG, PNG or WebP that isn't password protected.")
 	}
 
-	disk := storage.Use("local")
+	disk := files.Disk(r)
 	path, err := form.File.Store(r, disk, fmt.Sprintf("uploads/%d", shop.ID))
 	if err != nil {
 		release()
@@ -95,10 +120,11 @@ func Store(r *web.Request) *web.Response {
 		ShopID:       shop.ID,
 		OriginalName: CleanName(form.File.Name),
 		Path:         path,
-		ContentType:  form.File.ContentType(),
+		ContentType:  contentType,
 		SizeBytes:    form.File.Size,
 		PageCount:    count,
 		Kind:         kind,
+		Status:       status,
 	}
 	if err := model.Create(r, &upload); err != nil {
 		release()
@@ -109,6 +135,13 @@ func Store(r *web.Request) *web.Response {
 		}
 
 		return web.Fail(err)
+	}
+
+	if status == models.UploadConverting {
+		upload, err = startConversion(r, upload)
+		if err != nil {
+			return web.Fail(err)
+		}
 	}
 
 	return web.Created(upload)
@@ -191,7 +224,8 @@ func reserveQuota(r *web.Request, shop models.Shop, size int64) (func(), error) 
 }
 
 // enoughDiskSpace reports whether the local disk has more free space than
-// UPLOAD_MIN_FREE_MB. When the free space can't be read, uploads go ahead.
+// UPLOAD_MIN_FREE_MB. When the free space can't be read, or files are kept
+// on S3 (FILESYSTEM_DISK=s3), uploads go ahead.
 func enoughDiskSpace(r *web.Request) bool {
 	minimum := services.From(r).Uploads.MinFreeBytes
 	if minimum <= 0 {
@@ -199,7 +233,7 @@ func enoughDiskSpace(r *web.Request) bool {
 	}
 
 	cfg := config.From(r)
-	local, ok := cfg.Filesystems.Disks["local"].(config.LocalDisk)
+	local, ok := cfg.Filesystems.Disks[cfg.Filesystems.Default].(config.LocalDisk)
 	if !ok {
 		return true
 	}

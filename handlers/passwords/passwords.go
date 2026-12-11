@@ -11,6 +11,7 @@ import (
 	"app/handlers/account"
 	"app/models"
 	"app/services"
+	"app/support/audit"
 )
 
 type UpdatePassword struct {
@@ -40,6 +41,8 @@ func Update(r *web.Request) *web.Response {
 	if err := auth.UpdatePassword(r, form.Password); err != nil {
 		return web.Fail(err)
 	}
+	user := models.CurrentUser(r)
+	audit.Record(r, audit.Entry{Action: audit.PasswordChanged, SubjectType: "user", SubjectID: audit.ID(user.ID)})
 
 	inertia.Flash(r, "toast", "Password changed.")
 

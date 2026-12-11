@@ -23,6 +23,7 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import type { FormEvent } from 'react';
 
+import { PlatformTools, ShopStatusControl } from '@/components/admin/ShopStatusActions';
 import StaffLayout from '@/layouts/StaffLayout';
 import type { ShopSummary } from '@/types/accounts';
 
@@ -96,6 +97,7 @@ export default function Shops({ shops }: Props) {
                                         <TableCell align="right">All orders</TableCell>
                                         <TableCell align="right">Team</TableCell>
                                         <TableCell align="center">Taking orders</TableCell>
+                                        <TableCell align="center">Status</TableCell>
                                     </TableRow>
                                 </TableHead>
                                 <TableBody>
@@ -140,6 +142,9 @@ export default function Shops({ shops }: Props) {
                                                             },
                                                         }}
                                                     />
+                                                </TableCell>
+                                                <TableCell align="center">
+                                                    <ShopStatusControl shop={shop} />
                                                 </TableCell>
                                             </TableRow>
                                         );
@@ -255,6 +260,7 @@ export default function Shops({ shops }: Props) {
                     </CardContent>
                 </Card>
             </Box>
+            <PlatformTools />
         </StaffLayout>
     );
 }

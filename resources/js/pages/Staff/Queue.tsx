@@ -44,6 +44,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import ContactCustomer from '@/components/ContactCustomer';
+import { OriginalFileLink, PageRangeChip, PPSheetBlock } from '@/components/files/StaffFileExtras';
+import { StudentChip } from '@/components/OrderDiscount';
+import { QueuePaymentChips } from '@/components/payments/StaffPaymentPanel';
 import ServiceLines from '@/components/ServiceLines';
 import StatusPill from '@/components/StatusPill';
 import StaffLayout from '@/layouts/StaffLayout';
@@ -703,8 +706,11 @@ function OrderCard({
                                 {sidesLabels[item.sides]}
                                 {item.binding !== 'NONE' && ` · ${bindingLabels[item.binding]}`}
                             </Typography>
+                            <PageRangeChip item={item} />
+                            <OriginalFileLink order={order} item={item} />
                         </Box>
                     ))}
+                    <PPSheetBlock order={order} />
                     {photos.length > 0 && (
                         <Box
                             sx={{
@@ -763,6 +769,12 @@ function OrderCard({
                     </Alert>
                 )}
 
+                {order.student && (
+                    <Box sx={{ mt: 1 }}>
+                        <StudentChip order={order} />
+                    </Box>
+                )}
+                <QueuePaymentChips order={order} />
                 <Stack direction="row" sx={{ mt: 1.5, alignItems: 'center', justifyContent: 'space-between' }}>
                     <Typography variant="h6" component="p" sx={{ fontWeight: 700 }}>
                         {npr(order.total_paisa)}

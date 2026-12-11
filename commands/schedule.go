@@ -27,6 +27,12 @@ func Schedule(ctx context.Context, s *schedule.Schedule) {
 		WithoutOverlappingFor(30 * time.Minute).
 		OnOneRunner()
 
+	// The activity log keeps AUDIT_LOG_DAYS (default 365) days.
+	s.Call("audit:prune", pruneAuditLogTask).
+		DailyAt("03:30").
+		WithoutOverlappingFor(time.Hour).
+		OnOneRunner()
+
 	// Heartbeats for the Docker health checks: the scheduler writes its own
 	// file and queues a job that writes the queue worker's.
 	s.Call("heartbeat", beat).EveryMinute()

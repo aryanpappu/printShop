@@ -4,11 +4,14 @@ import AddCircleIcon from '@mui/icons-material/AddCircle';
 import BarChartIcon from '@mui/icons-material/BarChart';
 import DesignServicesIcon from '@mui/icons-material/DesignServices';
 import GroupIcon from '@mui/icons-material/Group';
+import HistoryIcon from '@mui/icons-material/History';
 import ListAltIcon from '@mui/icons-material/ListAlt';
 import LocalPrintshopIcon from '@mui/icons-material/LocalPrintshop';
 import LogoutIcon from '@mui/icons-material/Logout';
 import MenuIcon from '@mui/icons-material/Menu';
+import MenuBookIcon from '@mui/icons-material/MenuBook';
 import QrCode2Icon from '@mui/icons-material/QrCode2';
+import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
 import StorefrontIcon from '@mui/icons-material/Storefront';
 import Alert from '@mui/material/Alert';
 import AppBar from '@mui/material/AppBar';
@@ -30,6 +33,7 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import Logo from '@/components/Logo';
+import { useServiceWorker } from '@/lib/serviceWorker';
 
 interface SharedProps {
     auth: { name: string; role: string; super_admin?: boolean; has_shop?: boolean } | null;
@@ -75,9 +79,15 @@ function navItems(auth: SharedProps['auth']) {
                   { href: '/staff/settings', label: 'Prices & QR', icon: <QrCode2Icon /> },
                   { href: '/staff/team', label: 'Team', icon: <GroupIcon /> },
                   { href: '/staff/reports', label: 'Reports', icon: <BarChartIcon /> },
+                  { href: '/staff/expenses', label: 'Expenses', icon: <ReceiptLongIcon /> },
+                  { href: '/staff/activity', label: 'Activity', icon: <HistoryIcon /> },
               ]
             : []),
+        ...(hasShop ? [{ href: '/staff/accounts', label: 'Accounts', icon: <MenuBookIcon /> }] : []),
         ...(auth?.super_admin === true ? [{ href: '/admin', label: 'Shops', icon: <StorefrontIcon /> }] : []),
+        ...(auth?.super_admin === true && !owner
+            ? [{ href: '/admin/activity', label: 'Activity', icon: <HistoryIcon /> }]
+            : []),
         { href: '/staff/account', label: 'Account', icon: <AccountCircleIcon /> },
     ];
 
@@ -98,6 +108,7 @@ export default function StaffLayout({ children, shopName }: { children: ReactNod
     const [moreOpen, setMoreOpen] = useState(false);
 
     useEffect(() => setOpen(toast !== null), [toast, flash]);
+    useServiceWorker(true);
 
     const { main, counter, more } = navItems(props.auth);
 
@@ -174,6 +185,7 @@ export default function StaffLayout({ children, shopName }: { children: ReactNod
                 maxWidth="xl"
                 sx={{ py: 3, pb: { xs: `calc(${BOTTOM_NAV}px + 24px + env(safe-area-inset-bottom))`, md: 3 } }}
             >
+                <ShopStatusNotice status={props.shop_status} />
                 {children}
             </Container>
 
@@ -266,4 +278,27 @@ export default function StaffLayout({ children, shopName }: { children: ReactNod
             </Snackbar>
         </Box>
     );
+}
+
+/**
+ * A shop that signed itself up waits for a platform admin before customers
+ * can order; a suspended shop takes no orders. Staff see why.
+ */
+function ShopStatusNotice({ status }: { status: unknown }) {
+    if (status === 'pending') {
+        return (
+            <Alert severity="info" className="no-print" sx={{ mb: 2 }}>
+                Your shop is waiting for approval. Set up your prices and services now; customers can order once Chhapo
+                approves the shop.
+            </Alert>
+        );
+    }
+    if (status === 'suspended') {
+        return (
+            <Alert severity="warning" className="no-print" sx={{ mb: 2 }}>
+                This shop is suspended and isn&apos;t taking online orders. Contact Chhapo to have it reactivated.
+            </Alert>
+        );
+    }
+    return null;
 }

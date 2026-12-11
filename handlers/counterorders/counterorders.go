@@ -32,6 +32,8 @@ type StoreCounterOrder struct {
 	Services      []CounterService   `json:"services"`
 	Status        models.OrderStatus `json:"status"`
 	PaidNow       bool               `json:"paid_now"`
+	// Student gives the shop's student rate; staff check the ID there and then.
+	Student bool `json:"student"`
 }
 
 func (f *StoreCounterOrder) Rules() validation.Rules {
@@ -191,6 +193,7 @@ func toRequest(form StoreCounterOrder) actions.CounterOrderRequest {
 		Services:      services,
 		Status:        form.Status,
 		PaidNow:       form.PaidNow,
+		Student:       form.Student,
 	}
 }
 

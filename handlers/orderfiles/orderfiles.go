@@ -4,11 +4,11 @@ import (
 	"net/http"
 
 	"go.laravel.com/model"
-	"go.laravel.com/storage"
 	"go.laravel.com/web"
 
 	"app/handlers/shoporders"
 	"app/models"
+	"app/support/files"
 )
 
 // Show sends one of an order's files to the staff member who's printing it.
@@ -29,5 +29,11 @@ func Show(r *web.Request) *web.Response {
 		return web.Abortf(http.StatusGone, "This file was deleted after the order was finished, as Chhapo keeps customers' files only for a few days. Ask the customer to send it again.")
 	}
 
-	return web.DiskDownload(storage.Use("local"), item.Upload.Path, item.Upload.DownloadName())
+	// A Word or PowerPoint file downloads as the PDF it was converted to,
+	// which is what prints; ?original=1 gives the file the customer sent.
+	if item.Upload.IsConverted() && r.URL.Query().Get("original") != "1" {
+		return web.DiskDownload(files.Disk(r), item.Upload.PrintPath(), item.Upload.PrintDownloadName())
+	}
+
+	return web.DiskDownload(files.Disk(r), item.Upload.Path, item.Upload.DownloadName())
 }

@@ -1,4 +1,4 @@
-import { Head, useForm } from '@inertiajs/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import Box from '@mui/material/Box';
 import Alert from '@mui/material/Alert';
@@ -22,7 +22,15 @@ interface DemoLogin {
     password: string;
 }
 
-export default function Login({ demo_logins }: { demo_logins: DemoLogin[] | null }) {
+export default function Login({
+    demo_logins,
+    signup_enabled = false,
+}: {
+    demo_logins: DemoLogin[] | null;
+    signup_enabled?: boolean;
+}) {
+    const { flash } = usePage();
+    const status = typeof flash?.status === 'string' ? flash.status : null;
     const form = useForm({ email: '', password: '', remember: false });
     const [signingIn, setSigningIn] = useState<string | null>(null);
 
@@ -73,6 +81,11 @@ export default function Login({ demo_logins }: { demo_logins: DemoLogin[] | null
                                 </Typography>
                             </Box>
                         </Stack>
+                        {status && (
+                            <Alert severity="info" sx={{ borderRadius: 3 }}>
+                                {status}
+                            </Alert>
+                        )}
                         <TextField
                             label="Email"
                             type="email"
@@ -108,6 +121,14 @@ export default function Login({ demo_logins }: { demo_logins: DemoLogin[] | null
                         <Button type="submit" variant="contained" size="large" disabled={form.processing} fullWidth>
                             Log in
                         </Button>
+                        {signup_enabled && (
+                            <Typography variant="body2" color="text.secondary" align="center">
+                                Run a print shop?{' '}
+                                <Link href="/signup" style={{ fontWeight: 600 }}>
+                                    Put it on Chhapo
+                                </Link>
+                            </Typography>
+                        )}
                         {demo_logins && demo_logins.length > 0 && (
                             <>
                                 <Divider>or try the demo</Divider>

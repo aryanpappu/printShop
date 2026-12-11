@@ -22,6 +22,7 @@ import (
 	"app/resources"
 	"app/routes"
 	"app/services"
+	"app/support/audit"
 	"app/support/security"
 )
 
@@ -63,6 +64,9 @@ func Options() laravel.Options {
 
 			m.Web.Append(auth.Session[models.User]{})
 
+			// Keeps each request's anonymised address for the audit log.
+			m.Web.Append(audit.Middleware{})
+
 			m.Web.Append(inertia.Middleware{
 				Share:     share,
 				ErrorPage: "Error",
@@ -96,7 +100,22 @@ func share(r *web.Request) (inertia.Props, error) {
 			"name": user.Name, "email": user.Email, "role": user.Role,
 			"super_admin": user.SuperAdmin, "has_shop": user.ShopID != nil,
 		}
+		// A shop that signed up itself shows a "waiting for approval"
+		// notice to its staff until a platform admin approves it.
+		if status, err := shopStatus(r, user); err == nil && status != "" && status != models.ShopActive {
+			props["shop_status"] = status
+		}
 	}
 
 	return props, nil
+}
+
+// shopStatus reads the status of the signed-in user's shop, or "" when they
+// have none.
+func shopStatus(r *web.Request, user *models.User) (models.ShopStatus, error) {
+	if user.ShopID == nil {
+		return "", nil
+	}
+
+	return db.Table("shops").WhereEq("id", *user.ShopID).Value[models.ShopStatus](r, "status")
 }

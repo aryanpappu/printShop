@@ -11,6 +11,8 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import type { FormEvent } from 'react';
 
+import TwoFactorSection from '@/components/account/TwoFactorSection';
+import type { TwoFactorState } from '@/components/account/TwoFactorSection';
 import StaffLayout from '@/layouts/StaffLayout';
 import type { Shop } from '@/types';
 import type { Account as AccountType } from '@/types/accounts';
@@ -18,9 +20,10 @@ import type { Account as AccountType } from '@/types/accounts';
 interface Props {
     user: AccountType;
     shop: Shop | null;
+    two_factor?: TwoFactorState;
 }
 
-export default function Account({ user, shop }: Props) {
+export default function Account({ user, shop, two_factor }: Props) {
     const profile = useForm({ name: user.name, email: user.email, current_password: '' });
     const password = useForm({ current_password: '', password: '', password_confirmation: '' });
 
@@ -174,6 +177,7 @@ export default function Account({ user, shop }: Props) {
                         </Stack>
                     </CardContent>
                 </Card>
+                {two_factor && <TwoFactorSection state={two_factor} />}
             </Box>
         </StaffLayout>
     );

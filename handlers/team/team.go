@@ -13,6 +13,7 @@ import (
 
 	"app/actions"
 	"app/models"
+	"app/support/audit"
 )
 
 type StoreMember struct {
@@ -86,6 +87,10 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	audit.Record(r, audit.Entry{
+		Action: audit.TeamAdded, SubjectType: "user", SubjectID: audit.ID(member.ID),
+		Details: map[string]any{"name": member.Name, "email": member.Email, "role": string(member.Role)},
+	})
 	inertia.Flash(r, "toast", member.Name+" can now log in.")
 
 	return web.RedirectRoute("team.index")
@@ -111,6 +116,10 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	audit.Record(r, audit.Entry{
+		Action: audit.TeamUpdated, SubjectType: "user", SubjectID: audit.ID(member.ID),
+		Details: map[string]any{"name": member.Name, "role": string(form.Role)},
+	})
 	inertia.Flash(r, "toast", member.Name+" is now "+roleName(form.Role)+".")
 
 	return web.RedirectRoute("team.index")
@@ -131,6 +140,10 @@ func Destroy(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	audit.Record(r, audit.Entry{
+		Action: audit.TeamRemoved, SubjectType: "user", SubjectID: audit.ID(member.ID),
+		Details: map[string]any{"name": member.Name, "email": member.Email},
+	})
 	inertia.Flash(r, "toast", member.Name+" was removed from the team.")
 
 	return web.RedirectRoute("team.index")

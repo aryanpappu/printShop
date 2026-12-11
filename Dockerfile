@@ -50,9 +50,27 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 # ---------------------------------------------------------------------------
 FROM debian:bookworm-slim AS runtime
 
-# The binary is static, so the runtime needs no packages: take CA roots (for
-# outgoing HTTPS such as mail, SMS or S3) and time zone data from the build
-# image instead of running apt-get.
+# OFFICE=1 (the default) installs LibreOffice, without its desktop parts, to
+# turn customers' Word and PowerPoint files into PDFs (see support/office).
+# It adds roughly 350 MB to the image; build with --build-arg OFFICE=0 for a
+# small image that refuses office files (set OFFICE_CONVERSION=false too).
+# The fonts cover Office's Calibri/Cambria metrics and Devanagari (Nepali).
+# LibreOffice writes only to a temporary profile under TMPDIR for each file,
+# so the container's filesystem can stay read-only.
+ARG OFFICE=1
+RUN if [ "${OFFICE}" = "1" ]; then \
+        apt-get update \
+        && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+           libreoffice-writer-nogui libreoffice-impress-nogui \
+           fonts-dejavu-core fonts-liberation2 fonts-crosextra-carlito fonts-crosextra-caladea \
+           fonts-lohit-deva fonts-lohit-deva-nepali \
+        && fc-cache -f \
+        && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*; \
+    fi
+
+# The binary is static, so it needs no packages of its own: take CA roots
+# (for outgoing HTTPS such as mail, SMS or S3) and time zone data from the
+# build image.
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /usr/share/zoneinfo /usr/share/zoneinfo
 

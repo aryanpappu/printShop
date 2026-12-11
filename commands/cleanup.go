@@ -11,10 +11,10 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
-	"go.laravel.com/storage"
 
 	"app/models"
 	"app/services"
+	"app/support/files"
 )
 
 // pruneBatch is how many uploads the retention job loads at a time.
@@ -45,7 +45,7 @@ type PruneResult struct {
 func PruneUploads(ctx context.Context) (PruneResult, error) {
 	retention := services.From(ctx).Retention
 	now := date.Now(ctx)
-	disk := storage.Use("local")
+	disk := files.Disk(ctx)
 
 	var result PruneResult
 
@@ -67,7 +67,7 @@ func PruneUploads(ctx context.Context) (PruneResult, error) {
 		if err != nil || deleted == 0 {
 			return err
 		}
-		if err := disk.Delete(ctx, upload.Path); err != nil {
+		if err := deleteStored(ctx, disk, upload); err != nil {
 			result.Failed++
 			slog.WarnContext(ctx, "Couldn't delete an orphaned upload's file.", "upload", upload.ID, "shop", upload.ShopID, "error", err)
 
@@ -97,7 +97,7 @@ func PruneUploads(ctx context.Context) (PruneResult, error) {
 				Limit(pruneBatch).
 				Get(ctx)
 		}, func(upload models.Upload) error {
-			if err := disk.Delete(ctx, upload.Path); err != nil {
+			if err := deleteStored(ctx, disk, upload); err != nil {
 				result.Failed++
 				slog.WarnContext(ctx, "Couldn't purge an order's file.", "upload", upload.ID, "order", upload.OrderID, "shop", upload.ShopID, "error", err)
 

@@ -30,16 +30,23 @@ import { useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 
 import ContactCustomer from '@/components/ContactCustomer';
+import { OriginalFileLink, PageRangeChip, PPSheetBlock, StaffFileThumb } from '@/components/files/StaffFileExtras';
+import OrderDiscount, { StudentChip } from '@/components/OrderDiscount';
 import ServiceLines from '@/components/ServiceLines';
 import StatusPill from '@/components/StatusPill';
+import StaffPaymentPanel from '@/components/payments/StaffPaymentPanel';
 import StaffLayout from '@/layouts/StaffLayout';
 import { shopDateTime } from '@/lib/dates';
 import { bindingLabels, colorLabels, npr, paperLabels, sidesLabels } from '@/lib/format';
+import { bsOfInstant } from '@/lib/nepaliDate';
 import type { Order, OrderStatus, PaymentStatus, Shop } from '@/types';
+import type { StaffPayment } from '@/types/payments';
 
 interface Props {
     shop: Shop;
     order: Order;
+    /** Accounts, online attempts and payment methods (components/payments). */
+    payment?: StaffPayment | null;
 }
 
 const nextStep: Partial<Record<OrderStatus, { status: OrderStatus; label: string; icon: ReactNode }>> = {
@@ -50,7 +57,7 @@ const nextStep: Partial<Record<OrderStatus, { status: OrderStatus; label: string
 
 const open: OrderStatus[] = ['PENDING', 'PRINTING', 'READY'];
 
-export default function OrderShow({ shop, order }: Props) {
+export default function OrderShow({ shop, order, payment = null }: Props) {
     const { errors } = usePage().props as { errors?: Record<string, string> };
     const [confirming, setConfirming] = useState(false);
 
@@ -59,7 +66,6 @@ export default function OrderShow({ shop, order }: Props) {
     };
 
     const next = nextStep[order.status];
-    const paid = order.payment_status === 'PAID';
     const documents = (order.items ?? []).filter((i) => i.kind === 'document');
     const photos = (order.items ?? []).filter((i) => i.kind === 'collage_photo');
     const services = order.service_lines ?? [];
@@ -121,6 +127,7 @@ export default function OrderShow({ shop, order }: Props) {
                                 <Typography variant="body2" color="text.secondary">
                                     {order.source === 'counter' ? 'Taken at the counter' : 'Placed'}{' '}
                                     {shopDateTime(order.created_at)}
+                                    {bsOfInstant(order.created_at) && ` · ${bsOfInstant(order.created_at)} BS`}
                                 </Typography>
                             </Box>
                             <Stack spacing={0.75} sx={{ alignItems: 'flex-end' }}>
@@ -198,6 +205,7 @@ export default function OrderShow({ shop, order }: Props) {
                                     }}
                                 >
                                     <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                                        <StaffFileThumb order={order} item={item} />
                                         <MuiLink
                                             href={`/staff/orders/${order.id}/files/${item.id}`}
                                             variant="body2"
@@ -237,8 +245,12 @@ export default function OrderShow({ shop, order }: Props) {
                                         {sidesLabels[item.sides]}
                                         {item.binding !== 'NONE' && ` · ${bindingLabels[item.binding]}`}
                                     </Typography>
+                                    <PageRangeChip item={item} />
+                                    <OriginalFileLink order={order} item={item} />
                                 </Box>
                             ))}
+
+                            <PPSheetBlock order={order} />
 
                             {photos.length > 0 && (
                                 <Box
@@ -292,22 +304,15 @@ export default function OrderShow({ shop, order }: Props) {
 
                 <Card variant="outlined">
                     <CardContent>
+                        <OrderDiscount order={order} />
                         <Typography variant="caption" color="text.secondary" component="p">
                             Total
                         </Typography>
                         <Typography variant="h4" component="p" sx={{ fontWeight: 700, mb: 1 }}>
                             {npr(order.total_paisa)}
                         </Typography>
-                        <Chip
-                            clickable
-                            onClick={() => update({ payment_status: paid ? 'UNPAID' : 'PAID' })}
-                            icon={paid ? <CheckCircleIcon /> : undefined}
-                            label={paid ? 'Paid' : 'Mark paid'}
-                            color={paid ? 'success' : 'error'}
-                            variant={paid ? 'filled' : 'outlined'}
-                            title={paid ? 'Paid. Click to mark unpaid' : 'Mark this order as paid'}
-                            sx={{ fontWeight: 700 }}
-                        />
+                        <StudentChip order={order} size="medium" />
+                        <StaffPaymentPanel order={order} payment={payment} />
 
                         {open.includes(order.status) && (
                             <>

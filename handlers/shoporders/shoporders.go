@@ -19,12 +19,16 @@ import (
 type UpdateOrder struct {
 	Status        validation.Sometimes[models.OrderStatus]   `json:"status"`
 	PaymentStatus validation.Sometimes[models.PaymentStatus] `json:"payment_status"`
+	// PaymentMethod is how a paid order was paid (CASH, FONEPAY or BANK);
+	// see paymentValues.
+	PaymentMethod validation.Sometimes[string] `json:"payment_method"`
 }
 
 func (f *UpdateOrder) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Status, rule.In(models.Pending, models.Printing, models.Ready, models.Collected, models.Cancelled)),
 		rule.Field(&f.PaymentStatus, rule.In(models.Unpaid, models.Paid)),
+		rule.Field(&f.PaymentMethod, rule.In(models.ManualPaymentMethods...)),
 	)
 }
 
@@ -66,7 +70,14 @@ func Update(r *web.Request) *web.Response {
 			if order.Status == models.Cancelled || (form.Status.Present && form.Status.Value == models.Cancelled) {
 				return invalid("payment_status", "A cancelled order's payment can't be changed.")
 			}
-			values["payment_status"] = form.PaymentStatus.Value
+			if err := paymentValues(ctx, order, form, values); err != nil {
+				return err
+			}
+		}
+		if form.Status.Present && form.Status.Value == models.Cancelled {
+			if err := cancelPayment(ctx, order); err != nil {
+				return err
+			}
 		}
 
 		return model.Update(ctx, &order, values)

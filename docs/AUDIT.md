@@ -28,14 +28,14 @@ Priorities:
 | U4 | The phone field accepts any digits, but SMS is only sent to 10-digit Nepali mobiles (98/97…). A customer who types a landline or a typo gets no text and isn't told. | Check the number on the form ("98XXXXXXXX"), and say "We'll text you when it's ready" beside the field. | P2 | Done |
 | U5 | "Copies" is a plain number field. On phones, +/− steppers are easier. | Stepper buttons, and the per-file price shown next to each file. | P2 | Done |
 | U6 | Upload progress, retry after a failed upload on a weak mobile connection, and large photos *not checked*. | Show progress for each file, a retry button, and shrink photos in the browser before upload (most phone photos are 3–8 MB). | P2 | Done |
-| U7 | No preview. Customers can't check they picked the right file or see how many pages it has before sending. | Thumbnail of the first page for each file, with its page count. | P3 | Open |
+| U7 | No preview. Customers can't check they picked the right file or see how many pages it has before sending. | Thumbnail of the first page for each file, with its page count. | P3 | Done |
 
 ### Order status page (`/orders/{id}`)
 
 | # | Finding | Suggestion | Priority | Status |
 |---|---|---|---|---|
 | U8 | Shows the status, but not how long the wait is. | Show the place in the queue ("3 orders before yours"), and an estimated ready time once the shop sets an average time per order. | P2 | Done |
-| U9 | No way to contact the shop or find it. | Shop phone (tap to call), opening hours and a map link. | P2 | Partly: phone and address shown; hours and map open |
+| U9 | No way to contact the shop or find it. | Shop phone (tap to call), opening hours and a map link. | P2 | Done |
 | U10 | Customers lose the link after closing the tab. | Tell them to save it or keep the SMS. Later, show order history by phone number (already planned). | P3 | Done |
 
 ### Staff screens
@@ -56,21 +56,21 @@ These come from how a typical Nepali photocopy/xerox shop near a campus, governm
 |---|---|---|---|---|---|
 | N1 | **Nepali language** (नेपाली), रु. amounts, optional Nepali numerals | Customers and staff read Nepali first. Most competing tools are English-only. | Translation files for the React pages and a language switch. The server only sends codes, so most strings are in the frontend. | P1 | Open |
 | N2 | **Walk-in / counter orders** | Most jobs arrive by pen drive, Viber/WhatsApp, or a paper to xerox. If only QR orders go into Chhapo, reports and income are wrong. | "New order" button on the queue: staff pick a service, enter pages and copies, optionally attach files, and take cash. The same order model with `source = counter`. | P1 | Done |
-| N3 | **Fonepay / NepalQR payment** | Almost every shop already has a Fonepay QR sticker. It costs nothing to integrate and customers already use it. | First step: the owner uploads the shop's Fonepay QR image. The order and status pages show it with the amount, the customer taps "I've paid", and staff check their phone and mark it paid. eSewa/Khalti API checks come later. | P1 | Open |
+| N3 | **Fonepay / NepalQR payment** | Almost every shop already has a Fonepay QR sticker. It costs nothing to integrate and customers already use it. | First step: the owner uploads the shop's Fonepay QR image. The order and status pages show it with the amount, the customer taps "I've paid", and staff check their phone and mark it paid. eSewa/Khalti API checks come later. | P1 | Done (shop QR, "I've paid", staff confirm) |
 | N4 | **Services beyond printing** | Photocopy of a paper (no file), scanning to PDF or email, lamination, spiral binding of loose pages, PP-size photos, citizenship (नागरिकता) front and back copied onto one A4, and online form filling (Lok Sewa, passport, DV) are daily jobs. | A **service catalogue** in Settings: name, unit (page, piece, set) and price. Orders can hold service lines as well as file lines. | P1 | Done |
-| N5 | **PP-size / passport photo sheet** | The most common photo job: 35×45 mm photos, 8–16 on one sheet, for forms. | Add a "PP size" layout to the photo sheet (fixed size, number of copies) beside the free 12-photo layout. | P2 | Open |
-| N6 | **Word and PowerPoint files** | Students mostly send `.docx` and `.pptx`, not PDF. Today they must be converted somewhere else first. | Convert to PDF on the server with LibreOffice headless in the queue worker, then count pages as usual. Already "Planned", but in Nepal it should be P1. | P1 | Open |
-| N7 | **Page ranges** ("1-5, 8") | Students print one chapter of a long PDF. | Already "Next". | P1 | Open |
-| N8 | **Udharo / credit accounts (खाता)** | Offices, schools and regular customers pay monthly. Shops keep this in a notebook today. | Customer accounts with a balance: orders can go "on account", payments reduce the balance, and there's a monthly statement. | P2 | Open |
-| N9 | **Bikram Sambat (BS) dates** | Bills, reports and staff all think in BS (२०८३ मंसिर). | Show the BS date beside the AD date on receipts and reports, and offer BS date ranges in reports. | P2 | Open |
-| N10 | **Bill / receipt with PAN or VAT** | Offices and institutions ask for a bill showing the shop's PAN/VAT number. | Printable receipt (thermal 58/80 mm and A4) with shop name, PAN/VAT, a running bill number and BS date. VAT line optional (already "Planned"). Check the IRD rules before calling it a tax invoice. | P2 | Open |
+| N5 | **PP-size / passport photo sheet** | The most common photo job: 35×45 mm photos, 8–16 on one sheet, for forms. | Add a "PP size" layout to the photo sheet (fixed size, number of copies) beside the free 12-photo layout. | P2 | Done |
+| N6 | **Word and PowerPoint files** | Students mostly send `.docx` and `.pptx`, not PDF. Today they must be converted somewhere else first. | Convert to PDF on the server with LibreOffice headless in the queue worker, then count pages as usual. Already "Planned", but in Nepal it should be P1. | P1 | Done |
+| N7 | **Page ranges** ("1-5, 8") | Students print one chapter of a long PDF. | Already "Next". | P1 | Done |
+| N8 | **Udharo / credit accounts (खाता)** | Offices, schools and regular customers pay monthly. Shops keep this in a notebook today. | Customer accounts with a balance: orders can go "on account", payments reduce the balance, and there's a monthly statement. | P2 | Done |
+| N9 | **Bikram Sambat (BS) dates** | Bills, reports and staff all think in BS (२०८३ मंसिर). | Show the BS date beside the AD date on receipts and reports, and offer BS date ranges in reports. | P2 | Done |
+| N10 | **Bill / receipt with PAN or VAT** | Offices and institutions ask for a bill showing the shop's PAN/VAT number. | Printable receipt (thermal 58/80 mm and A4) with shop name, PAN/VAT, a running bill number and BS date. VAT line optional (already "Planned"). Check the IRD rules before calling it a tax invoice. | P2 | Done (receipt, not a tax invoice; check IRD rules) |
 | N11 | **Local SMS gateway** (Sparrow SMS, Aakash SMS) | Telnyx to NTC/Ncell is expensive and unreliable. Local gateways are cheap and deliver well. | Add a `sparrow` sender beside `telnyx` in `notifications/`, chosen by `SMS_SENDER`. | P2 | Done |
 | N12 | **Viber / WhatsApp link instead of SMS** | Free for the shop, and customers already use them. | A "Send on Viber/WhatsApp" button on the order page that opens a prefilled message to the customer's number (no API cost). | P2 | Done |
-| N13 | **Student and bulk discounts** | Campus shops give students lower rates and give discounts on bulk jobs. | Tiered price per page (for example over 100 pages) and a "student" checkbox, applied on the server. Already "Planned". | P3 | Open |
-| N14 | **Shop hours and holidays** | Customers order at night or on Saturday and expect it ready. Shops close for Dashain and Tihar. | Opening hours in Settings. Outside them, the order page says when the order will be printed. | P2 | Open |
-| N15 | **Expenses and simple profit** | Owners want to know whether paper, toner and rent are covered. | Record expenses (paper reams, toner, electricity). Reports show income minus expenses. | P3 | Open |
-| N16 | **Works on bad internet** | Load-shedding is rare now, but shop internet still drops. Staff must keep working. | An installable app (PWA) for staff. Counter orders saved offline and sent when the connection is back. | P3 | Open |
-| N17 | **Shop self sign-up and subscription** | Needed to sell Chhapo to many shops, not one by one. | Already "Planned". Add a free trial and a monthly fee paid by Fonepay or eSewa. | P3 | Open |
+| N13 | **Student and bulk discounts** | Campus shops give students lower rates and give discounts on bulk jobs. | Tiered price per page (for example over 100 pages) and a "student" checkbox, applied on the server. Already "Planned". | P3 | Done |
+| N14 | **Shop hours and holidays** | Customers order at night or on Saturday and expect it ready. Shops close for Dashain and Tihar. | Opening hours in Settings. Outside them, the order page says when the order will be printed. | P2 | Done |
+| N15 | **Expenses and simple profit** | Owners want to know whether paper, toner and rent are covered. | Record expenses (paper reams, toner, electricity). Reports show income minus expenses. | P3 | Done |
+| N16 | **Works on bad internet** | Load-shedding is rare now, but shop internet still drops. Staff must keep working. | An installable app (PWA) for staff. Counter orders saved offline and sent when the connection is back. | P3 | Partly: installable app and offline page; offline counter orders later |
+| N17 | **Shop self sign-up and subscription** | Needed to sell Chhapo to many shops, not one by one. | Already "Planned". Add a free trial and a monthly fee paid by Fonepay or eSewa. | P3 | Partly: sign-up with admin approval; monthly fee later |
 
 ## 4. Demo server and operations
 

@@ -15,6 +15,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/models"
+	"app/support/audit"
 )
 
 // MaxServices keeps a shop's catalogue to a size the counter form can show.
@@ -91,6 +92,10 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	audit.Record(r, audit.Entry{
+		Action: audit.ServiceCreated, SubjectType: "service", SubjectID: audit.ID(service.ID),
+		Details: map[string]any{"name": service.Name, "unit": string(service.Unit), "price_paisa": service.PricePaisa, "active": service.Active},
+	})
 	inertia.Flash(r, "toast", service.Name+" added.")
 
 	return web.Back()
@@ -123,6 +128,10 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	audit.Record(r, audit.Entry{
+		Action: audit.ServiceUpdated, SubjectType: "service", SubjectID: audit.ID(service.ID),
+		Details: map[string]any{"name": service.Name, "unit": string(service.Unit), "price_paisa": service.PricePaisa, "active": service.Active},
+	})
 	inertia.Flash(r, "toast", service.Name+" saved.")
 
 	return web.Back()
@@ -145,6 +154,10 @@ func Destroy(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	audit.Record(r, audit.Entry{
+		Action: audit.ServiceDeleted, SubjectType: "service", SubjectID: audit.ID(service.ID),
+		Details: map[string]any{"name": service.Name},
+	})
 	inertia.Flash(r, "toast", service.Name+" deleted.")
 
 	return web.Back()

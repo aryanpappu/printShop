@@ -86,6 +86,10 @@ func ContentSecurityPolicy(nonce, dev string) string {
 		// blob: lets the order page preview a photo before it's uploaded.
 		"img-src 'self' data: blob:",
 		"connect-src " + strings.Join(connect, " "),
+		// The staff app's service worker (/sw.js) and manifest are served
+		// from this site.
+		"worker-src 'self'",
+		"manifest-src 'self'",
 		"object-src 'none'",
 		"base-uri 'self'",
 		"form-action 'self'",

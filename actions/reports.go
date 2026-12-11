@@ -86,6 +86,10 @@ type ReportDay struct {
 	Cancelled    int64  `json:"cancelled" db:"cancelled"`
 	RevenuePaisa int64  `json:"revenue_paisa" db:"revenue_paisa"`
 	UnpaidPaisa  int64  `json:"unpaid_paisa" db:"unpaid_paisa"`
+	// ExpensesPaisa is what the shop recorded spending that day, and
+	// ProfitPaisa the revenue less those expenses (see report_business.go).
+	ExpensesPaisa int64 `json:"expenses_paisa" db:"-"`
+	ProfitPaisa   int64 `json:"profit_paisa" db:"-"`
 }
 
 // ReportBreakdown is what one paper size and colour printed. Kind is
@@ -108,6 +112,8 @@ type Report struct {
 	Totals    ReportDay         `json:"totals"`
 	Days      []ReportDay       `json:"days"`
 	Breakdown []ReportBreakdown `json:"breakdown"`
+	// Insights are the busy hours and popular choices.
+	Insights ReportInsights `json:"insights"`
 }
 
 // An order counts on the day it was placed, in the shop's time zone.
@@ -205,6 +211,10 @@ func BuildReport(ctx context.Context, shopID int64, span DateRange) (Report, err
 		report.Totals.Cancelled += day.Cancelled
 		report.Totals.RevenuePaisa += day.RevenuePaisa
 		report.Totals.UnpaidPaisa += day.UnpaidPaisa
+	}
+
+	if err := addBusiness(ctx, shopID, span, &report); err != nil {
+		return Report{}, err
 	}
 
 	return report, nil

@@ -12,6 +12,7 @@ import (
 	"app/handlers/account"
 	"app/handlers/team"
 	"app/services"
+	"app/support/audit"
 )
 
 type ResetPassword struct {
@@ -49,6 +50,10 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	audit.Record(r, audit.Entry{
+		Action: audit.TeamPasswordReset, SubjectType: "user", SubjectID: audit.ID(member.ID),
+		Details: map[string]any{"name": member.Name},
+	})
 	inertia.Flash(r, "toast", "Password changed for "+member.Name+".")
 
 	return web.RedirectRoute("team.index")

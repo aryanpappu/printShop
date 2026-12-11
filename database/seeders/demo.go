@@ -13,11 +13,11 @@ import (
 	"go.laravel.com/event"
 	"go.laravel.com/hash"
 	"go.laravel.com/model"
-	"go.laravel.com/storage"
 
 	"app/actions"
 	"app/models"
 	"app/services"
+	"app/support/files"
 	"app/support/pages"
 	"app/support/pricing"
 )
@@ -68,7 +68,7 @@ func ResetDemo(ctx context.Context) error {
 	// The rows are gone; now remove the old shop's files. A file that stays
 	// behind takes space but is never served.
 	if oldShopID != 0 {
-		if err := storage.Use("local").DeleteDirectory(ctx, fmt.Sprintf("uploads/%d", oldShopID)); err != nil {
+		if err := files.Disk(ctx).DeleteDirectory(ctx, fmt.Sprintf("uploads/%d", oldShopID)); err != nil {
 			return fmt.Errorf("demo: delete old files: %w", err)
 		}
 	}
@@ -164,7 +164,7 @@ func seedDemoOrders(ctx context.Context, shop models.Shop) error {
 	}
 	random := rand.New(rand.NewPCG(2026, 12))
 	now := date.Now(ctx).UTC()
-	disk := storage.Use("local")
+	disk := files.Disk(ctx)
 
 	place := func(placed time.Time, status models.OrderStatus, payment models.PaymentStatus, keepFile bool) error {
 		pageCount := int64(1 + random.IntN(40))
