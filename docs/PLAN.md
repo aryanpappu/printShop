@@ -118,6 +118,8 @@ Plus the framework's `sessions`, `cache`, `jobs` and `failed_jobs` tables. Delet
 
 ## Roadmap
 
+The up-to-date list of what is done, next and planned is in [FEATURES.md](FEATURES.md). The phases below are the original plan.
+
 ### MVP (done)
 
 Customer order page with uploads, page counting, options, photo sheet and live price; server-side pricing; order status page; staff sign-in, queue, status and payment updates, file downloads; owner settings with price list and QR code; Docker Compose deployment.
