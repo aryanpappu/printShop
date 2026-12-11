@@ -1,0 +1,85 @@
+package models
+
+import (
+	"context"
+	"time"
+
+	"go.laravel.com/auth"
+	"go.laravel.com/model"
+
+	"app/support/pricing"
+)
+
+type Shop struct {
+	ID              int64     `json:"id"`
+	Slug            string    `json:"slug"`
+	Name            string    `json:"name"`
+	Address         string    `json:"address" db:",default"`
+	Phone           string    `json:"phone" db:",default"`
+	AcceptingOrders *bool     `json:"accepting_orders" db:",default"`
+	CollageSheetFee int64     `json:"collage_sheet_fee" db:",default"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
+
+	PriceRules    []PriceRule    `json:"price_rules,omitzero" model:"has_many"`
+	BindingPrices []BindingPrice `json:"binding_prices,omitzero" model:"has_many"`
+}
+
+func (Shop) RouteKeyName() string { return "slug" }
+
+func (s Shop) IsAcceptingOrders() bool {
+	return s.AcceptingOrders == nil || *s.AcceptingOrders
+}
+
+type PriceRule struct {
+	ID           int64             `json:"id"`
+	ShopID       int64             `json:"shop_id"`
+	PaperSize    pricing.PaperSize `json:"paper_size"`
+	ColorMode    pricing.ColorMode `json:"color_mode"`
+	Sides        pricing.Sides     `json:"sides"`
+	PricePerPage int64             `json:"price_per_page"`
+	CreatedAt    time.Time         `json:"created_at"`
+	UpdatedAt    time.Time         `json:"updated_at"`
+}
+
+type BindingPrice struct {
+	ID        int64           `json:"id"`
+	ShopID    int64           `json:"shop_id"`
+	Binding   pricing.Binding `json:"binding"`
+	Price     int64           `json:"price"`
+	CreatedAt time.Time       `json:"created_at"`
+	UpdatedAt time.Time       `json:"updated_at"`
+}
+
+// Rates loads the shop's price list.
+func (s Shop) Rates(ctx context.Context) (pricing.Rates, error) {
+	rules, err := model.Query[PriceRule]().WhereEq("shop_id", s.ID).Get(ctx)
+	if err != nil {
+		return pricing.Rates{}, err
+	}
+
+	bindings, err := model.Query[BindingPrice]().WhereEq("shop_id", s.ID).Get(ctx)
+	if err != nil {
+		return pricing.Rates{}, err
+	}
+
+	rates := pricing.Rates{
+		PerPage:         make(map[pricing.RateKey]int64, len(rules)),
+		Binding:         make(map[pricing.Binding]int64, len(bindings)),
+		CollageSheetFee: s.CollageSheetFee,
+	}
+	for _, rule := range rules {
+		rates.PerPage[pricing.RateKey{Size: rule.PaperSize, Color: rule.ColorMode, Sides: rule.Sides}] = rule.PricePerPage
+	}
+	for _, binding := range bindings {
+		rates.Binding[binding.Binding] = binding.Price
+	}
+
+	return rates, nil
+}
+
+func ManageShopSettings(shop *Shop) auth.Ability[User] {
+	return func(_ context.Context, user *User) error {
+		return auth.Allow(user.WorksAt(shop.ID) && user.Role == Owner)
+	}
+}

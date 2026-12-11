@@ -1,0 +1,260 @@
+package actions
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"strings"
+	"uuid"
+
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+
+	"app/models"
+	"app/support/pages"
+	"app/support/pricing"
+)
+
+// ErrUploadsUnavailable means a file is missing, belongs to another shop, is
+// already on an order, or is the wrong kind for where it was used.
+var ErrUploadsUnavailable = errors.New("one or more files are no longer available, please upload them again")
+
+type OrderRequest struct {
+	CustomerName     string
+	CustomerPhone    string
+	PaperSize        pricing.PaperSize
+	Mode             models.OrderMode
+	Note             *string
+	Items            []ItemRequest
+	CollageUploadIDs []uuid.UUID
+}
+
+type ItemRequest struct {
+	UploadID uuid.UUID
+	Copies   int64
+	Color    pricing.ColorMode
+	Sides    pricing.Sides
+	Binding  pricing.Binding
+}
+
+// PlaceOrder prices the files a customer uploaded and puts the order in the
+// shop's queue. Prices always come from the shop's current rates, never from
+// the browser.
+func PlaceOrder(ctx context.Context, shop models.Shop, req OrderRequest) (models.Order, error) {
+	rates, err := shop.Rates(ctx)
+	if err != nil {
+		return models.Order{}, fmt.Errorf("place order: load rates: %w", err)
+	}
+
+	items := uniformItems(req)
+
+	var order models.Order
+	err = db.Transaction(ctx, func(ctx context.Context) error {
+		uploads, err := claimableUploads(ctx, shop.ID, items, req.CollageUploadIDs)
+		if err != nil {
+			return err
+		}
+
+		code, err := newOrderCode(ctx, shop.ID)
+		if err != nil {
+			return err
+		}
+
+		lines, total, err := priceItems(rates, req.PaperSize, items, uploads)
+		if err != nil {
+			return err
+		}
+
+		sheets, collageCost, err := rates.CollageCost(req.PaperSize, len(req.CollageUploadIDs))
+		if err != nil {
+			return err
+		}
+		lines = append(lines, collageLines(req.CollageUploadIDs, uploads)...)
+
+		order = models.Order{
+			ShopID:        shop.ID,
+			Code:          code,
+			CustomerName:  strings.TrimSpace(req.CustomerName),
+			CustomerPhone: strings.TrimSpace(req.CustomerPhone),
+			PaperSize:     req.PaperSize,
+			Mode:          req.Mode,
+			Note:          req.Note,
+			CollageSheets: sheets,
+			CollagePaisa:  collageCost,
+			TotalPaisa:    total + collageCost,
+		}
+		if err := model.Create(ctx, &order); err != nil {
+			return fmt.Errorf("place order: create: %w", err)
+		}
+
+		for i := range lines {
+			lines[i].OrderID = order.ID
+		}
+		if err := model.CreateMany(ctx, lines); err != nil {
+			return fmt.Errorf("place order: items: %w", err)
+		}
+
+		_, err = model.Query[models.Upload]().
+			WhereIn("id", model.Keys(mapValues(uploads))).
+			Update(ctx, db.Values{"order_id": order.ID})
+
+		return err
+	})
+	if err != nil {
+		return models.Order{}, err
+	}
+
+	return order, nil
+}
+
+// uniformItems applies the first file's settings to every file when the
+// customer chose one setting for the whole order...
+func uniformItems(req OrderRequest) []ItemRequest {
+	if req.Mode != models.Uniform || len(req.Items) == 0 {
+		return req.Items
+	}
+
+	first := req.Items[0]
+	items := make([]ItemRequest, len(req.Items))
+	for i, item := range req.Items {
+		items[i] = ItemRequest{
+			UploadID: item.UploadID,
+			Copies:   first.Copies,
+			Color:    first.Color,
+			Sides:    first.Sides,
+			Binding:  first.Binding,
+		}
+	}
+
+	return items
+}
+
+func claimableUploads(ctx context.Context, shopID int64, items []ItemRequest, collage []uuid.UUID) (map[uuid.UUID]models.Upload, error) {
+	ids := make([]uuid.UUID, 0, len(items)+len(collage))
+	for _, item := range items {
+		ids = append(ids, item.UploadID)
+	}
+	ids = append(ids, collage...)
+
+	found, err := model.Query[models.Upload]().
+		WhereEq("shop_id", shopID).
+		WhereNull("order_id").
+		WhereIn("id", ids).
+		LockForUpdate().
+		Get(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("place order: load uploads: %w", err)
+	}
+
+	uploads := make(map[uuid.UUID]models.Upload, len(found))
+	for _, upload := range found {
+		uploads[upload.ID] = upload
+	}
+	if len(uploads) != len(ids) {
+		return nil, ErrUploadsUnavailable
+	}
+
+	for _, id := range collage {
+		if uploads[id].Kind != pages.Photo {
+			return nil, ErrUploadsUnavailable
+		}
+	}
+
+	return uploads, nil
+}
+
+func priceItems(rates pricing.Rates, size pricing.PaperSize, items []ItemRequest, uploads map[uuid.UUID]models.Upload) ([]models.OrderItem, int64, error) {
+	lines := make([]models.OrderItem, 0, len(items))
+	total := int64(0)
+
+	for _, item := range items {
+		upload := uploads[item.UploadID]
+		binding := item.Binding
+		if binding == "" {
+			binding = pricing.NoBinding
+		}
+
+		cost, err := rates.ItemCost(size, pricing.Item{
+			Pages:   upload.PageCount,
+			Copies:  item.Copies,
+			Color:   item.Color,
+			Sides:   item.Sides,
+			Binding: binding,
+		})
+		if err != nil {
+			return nil, 0, err
+		}
+
+		total += cost
+		lines = append(lines, models.OrderItem{
+			UploadID:      upload.ID,
+			Kind:          models.DocumentItem,
+			Copies:        item.Copies,
+			ColorMode:     item.Color,
+			Sides:         item.Sides,
+			Binding:       binding,
+			PageCount:     upload.PageCount,
+			SubtotalPaisa: cost,
+		})
+	}
+
+	return lines, total, nil
+}
+
+func collageLines(ids []uuid.UUID, uploads map[uuid.UUID]models.Upload) []models.OrderItem {
+	lines := make([]models.OrderItem, 0, len(ids))
+	for _, id := range ids {
+		lines = append(lines, models.OrderItem{
+			UploadID:  id,
+			Kind:      models.CollagePhoto,
+			Copies:    1,
+			ColorMode: pricing.FullColor,
+			Sides:     pricing.SingleSided,
+			Binding:   pricing.NoBinding,
+			PageCount: uploads[id].PageCount,
+		})
+	}
+
+	return lines
+}
+
+// Codes skip look-alike characters so they're easy to read out at the counter...
+const codeAlphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+
+func newOrderCode(ctx context.Context, shopID int64) (string, error) {
+	for range 10 {
+		code := randomCode(5)
+
+		taken, err := model.Query[models.Order]().WhereEq("shop_id", shopID).WhereEq("code", code).Exists(ctx)
+		if err != nil {
+			return "", fmt.Errorf("place order: check code: %w", err)
+		}
+		if !taken {
+			return code, nil
+		}
+	}
+
+	return "", errors.New("place order: could not find a free order code")
+}
+
+func randomCode(n int) string {
+	buf := make([]byte, n)
+	_, _ = rand.Read(buf)
+
+	code := make([]byte, n)
+	for i, b := range buf {
+		code[i] = codeAlphabet[int(b)%len(codeAlphabet)]
+	}
+
+	return string(code)
+}
+
+func mapValues(uploads map[uuid.UUID]models.Upload) []models.Upload {
+	values := make([]models.Upload, 0, len(uploads))
+	for _, upload := range uploads {
+		values = append(values, upload)
+	}
+
+	return values
+}
