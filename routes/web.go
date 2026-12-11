@@ -15,6 +15,7 @@ import (
 	"app/handlers/sessions"
 	"app/handlers/settings"
 	"app/handlers/shoporders"
+	"app/support/security"
 )
 
 func Web(route *routing.Router, cfg *config.Config) {
@@ -22,7 +23,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 	shop := routing.Matches(`[a-z0-9-]+`)
 	route.Get("/s/{shop}", orders.Create).Where("shop", shop).Name("orders.create")
-	route.Post("/s/{shop}/orders", orders.Store).Where("shop", shop).Name("orders.store")
+	route.Post("/s/{shop}/orders", orders.Store).Where("shop", shop).Name("orders.store").
+		Middleware(security.ThrottleOrders{})
 	route.Get("/orders/{order}", orders.Show).Where("order", routing.UUID).Name("orders.show")
 
 	route.Middleware(auth.RedirectIfAuthenticated{}).Group(func(route *routing.Router) {
@@ -39,6 +41,9 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Put("/settings", settings.Update).Name("settings.update")
 		route.Post("/logout", sessions.Destroy).Name("logout")
 	})
+
+	accounts(route)
+	reporting(route)
 
 	route.Fallback(func(*web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)

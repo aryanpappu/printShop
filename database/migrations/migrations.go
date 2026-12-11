@@ -14,4 +14,6 @@ var All = []db.Migration{
 	{Name: "2026_12_11_000005_create_orders_table", Run: createOrdersTable},
 	{Name: "2026_12_11_000006_create_uploads_table", Run: createUploadsTable},
 	{Name: "2026_12_11_000007_create_order_items_table", Run: createOrderItemsTable},
+	{Name: "2026_12_11_100001_add_super_admin_to_users_table", Run: addSuperAdminToUsersTable},
+	{Name: "2026_12_11_300001_add_purged_at_to_uploads_table", Run: addPurgedAtToUploadsTable},
 }

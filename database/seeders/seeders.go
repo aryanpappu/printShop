@@ -18,8 +18,9 @@ var All = []laravel.Seeder{
 	{Name: "database", Run: database, WithoutEvents: true},
 }
 
-// database opens a demo shop and its owner. It's safe to run again: a shop or
-// owner that already exists is left as it is.
+// database opens a demo shop and its owner, and adds the platform admin when
+// SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD are set. It's safe to run again: a
+// shop or account that already exists is left as it is.
 func database(ctx context.Context) error {
 	shop, err := model.Query[models.Shop]().WhereEq("slug", "demo").First(ctx)
 	if db.IsNotFound(err) {
@@ -39,6 +40,9 @@ func database(ctx context.Context) error {
 		db.Values{"email": cmp.Or(os.Getenv("SEED_OWNER_EMAIL"), "owner@chhapo.test")},
 		db.Values{"name": "Shop Owner", "password": password, "shop_id": shop.ID, "role": models.Owner},
 	)
+	if err != nil {
+		return err
+	}
 
-	return err
+	return admin(ctx)
 }

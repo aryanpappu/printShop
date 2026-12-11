@@ -19,6 +19,7 @@ import (
 	"app/resources"
 	"app/routes"
 	"app/services"
+	"app/support/security"
 )
 
 func Options() laravel.Options {
@@ -27,10 +28,16 @@ func Options() laravel.Options {
 			Web:      routes.Web,
 			API:      routes.API,
 			Channels: routes.Channels,
+			Bare:     routes.Bare,
 			Health:   "/up",
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 			m.Proxies = []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"}
+
+			// CSP (with a per-request nonce), Referrer-Policy, Permissions-Policy
+			// and HSTS on https. Outermost in the web group so the nonce is set
+			// before Inertia renders the page, error pages included.
+			m.Web.Prepend(security.Headers{})
 
 			m.Web.Append(auth.Session[models.User]{})
 
@@ -63,7 +70,10 @@ func share(r *web.Request) (inertia.Props, error) {
 	}
 
 	if user := models.CurrentUser(r); user != nil {
-		props["auth"] = map[string]any{"name": user.Name, "email": user.Email, "role": user.Role}
+		props["auth"] = map[string]any{
+			"name": user.Name, "email": user.Email, "role": user.Role,
+			"super_admin": user.SuperAdmin, "has_shop": user.ShopID != nil,
+		}
 	}
 
 	return props, nil

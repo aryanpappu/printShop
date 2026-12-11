@@ -3,6 +3,7 @@
 #
 #   serve        (default) run migrations/seeders if asked, then serve HTTP
 #   queue        run the queue worker
+#   scheduler    run the task scheduler (schedule:work)
 #   healthcheck  exit 0 when GET /up answers 200
 #   <anything>   passed straight to the binary, e.g. `migrate --force`,
 #                `db:seed`, `key:generate --show`, `queue:restart`
@@ -57,6 +58,13 @@ case "$cmd" in
         require_key
         shift
         exec "$APP" queue:work "$@"
+        ;;
+    scheduler)
+        # Runs due scheduled tasks (such as uploads:prune) at the start of
+        # every minute, in place of a cron entry for `schedule:run`.
+        require_key
+        shift
+        exec "$APP" schedule:work "$@"
         ;;
     healthcheck)
         # No curl in the image: speak just enough HTTP over bash's /dev/tcp.

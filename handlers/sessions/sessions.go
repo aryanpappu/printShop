@@ -10,6 +10,8 @@ import (
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
+
+	"app/models"
 )
 
 type Login struct {
@@ -53,6 +55,10 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	_ = rate.Clear(r, key)
+
+	if user := models.CurrentUser(r); user != nil && user.SuperAdmin && user.ShopID == nil {
+		return auth.RedirectIntendedRoute("admin")
+	}
 
 	return auth.RedirectIntendedRoute("dashboard")
 }

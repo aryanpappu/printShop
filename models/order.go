@@ -104,6 +104,9 @@ type Upload struct {
 	SizeBytes    int64      `json:"size_bytes"`
 	PageCount    int64      `json:"page_count"`
 	Kind         pages.Kind `json:"kind"`
-	CreatedAt    time.Time  `json:"created_at"`
-	UpdatedAt    time.Time  `json:"updated_at"`
+	// PurgedAt is when the retention job deleted the stored file. The row
+	// stays so the order keeps its history, but the file can't be downloaded.
+	PurgedAt  *time.Time `json:"purged_at"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
 }

@@ -1,0 +1,64 @@
+// Package notifications holds the messages Chhapo sends to customers.
+package notifications
+
+import (
+	"fmt"
+	"strings"
+
+	"go.laravel.com/notification"
+	"go.laravel.com/sms"
+)
+
+// OrderReady tells a customer that their print order is waiting at the
+// counter. It goes to an on-demand SMS route, because customers don't have
+// accounts.
+type OrderReady struct {
+	Code     string
+	ShopName string
+}
+
+func (n OrderReady) Messages(notification.Routes) (notification.Messages, error) {
+	return notification.Messages{
+		Channels: []any{sms.Text{Body: n.Text()}},
+	}, nil
+}
+
+// Text is the SMS body, kept short so it fits in one message.
+func (n OrderReady) Text() string {
+	return fmt.Sprintf("Chhapo: your order %s at %s is ready to collect.", n.Code, n.ShopName)
+}
+
+// SMSNumber turns the phone number a customer typed on the order form into
+// E.164 form. Customers in Nepal usually type a 10-digit mobile number such as
+// 9800000000, so that gets Nepal's +977 prefix. It reports false for anything
+// that can't receive a text, such as a landline or a typo.
+func SMSNumber(typed string) (string, bool) {
+	digits := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(" -.()", r) {
+			return -1
+		}
+
+		return r
+	}, strings.TrimSpace(typed))
+
+	switch {
+	case digits == "":
+		return "", false
+	case strings.HasPrefix(digits, "+"):
+	case strings.HasPrefix(digits, "00"):
+		digits = "+" + digits[2:]
+	case len(digits) == 13 && strings.HasPrefix(digits, "9779"):
+		digits = "+" + digits
+	case len(digits) == 10 && strings.HasPrefix(digits, "9"):
+		digits = "+977" + digits
+	default:
+		return "", false
+	}
+
+	number, err := sms.Normalize(digits)
+	if err != nil {
+		return "", false
+	}
+
+	return number, true
+}

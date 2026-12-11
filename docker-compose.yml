@@ -1,4 +1,4 @@
-# Chhapo: PostgreSQL + app server + queue worker + nginx.
+# Chhapo: PostgreSQL + app server + queue worker + scheduler + nginx.
 #
 #   cp .env.example .env
 #   docker compose build
@@ -7,6 +7,15 @@
 #   open http://localhost:8080      # demo shop: http://localhost:8080/s/demo
 #
 # Values come from .env (or your shell) with the defaults below.
+# Backups: `docker compose run --rm backup` (see "Operations" in README.md).
+
+# Every container's stdout/stderr is kept by Docker in rotated files (5 x 10 MB)
+# instead of growing without limit.
+x-logging: &default-logging
+    driver: json-file
+    options:
+        max-size: '10m'
+        max-file: '5'
 
 x-app-env: &app-env
     APP_NAME: ${APP_NAME:-Chhapo}
@@ -23,6 +32,8 @@ x-app-env: &app-env
     APP_URL: ${DOCKER_APP_URL:-http://localhost:8080}
     LOG_CHANNEL: stderr
     LOG_LEVEL: ${LOG_LEVEL:-info}
+    # One JSON object per line: easy for a log collector to index.
+    LOG_FORMAT: ${LOG_FORMAT:-json}
     DATABASE_URL: postgres://${POSTGRES_USER:-chhapo}:${POSTGRES_PASSWORD:-chhapo}@db:5432/${POSTGRES_DB:-chhapo}?sslmode=disable
     SESSION_DRIVER: database
     CACHE_STORE: database
@@ -31,11 +42,23 @@ x-app-env: &app-env
     BROADCAST_CONNECTION: log
     MAIL_MAILER: ${MAIL_MAILER:-log}
     SMS_SENDER: ${SMS_SENDER:-log}
+    SMS_FROM: ${SMS_FROM:-}
+    TELNYX_KEY: ${TELNYX_KEY:-}
+    TELNYX_MESSAGING_PROFILE_ID: ${TELNYX_MESSAGING_PROFILE_ID:-}
     SEED_OWNER_EMAIL: ${SEED_OWNER_EMAIL:-owner@chhapo.test}
     SEED_OWNER_PASSWORD: ${SEED_OWNER_PASSWORD:-password}
+    # Optional platform admin (manages every shop at /admin). Leave empty to skip.
+    SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
+    SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
     SERVER_HOST: 0.0.0.0
     SERVER_PORT: '8000'
     OTEL_SDK_DISABLED: 'true'
+    # Give requests in flight time to finish on `docker compose stop`/deploys
+    # (below each service's stop_grace_period).
+    SERVER_SHUTDOWN_TIMEOUT: '20'
+    # File retention (uploads:prune, run hourly by the scheduler service).
+    UPLOAD_RETENTION_DAYS: ${UPLOAD_RETENTION_DAYS:-7}
+    UPLOAD_ORPHAN_HOURS: ${UPLOAD_ORPHAN_HOURS:-24}
 
 services:
     db:
@@ -52,6 +75,9 @@ services:
             interval: 5s
             timeout: 3s
             retries: 20
+        stop_grace_period: 30s
+        mem_limit: ${DB_MEMORY_LIMIT:-1g}
+        logging: *default-logging
 
     app:
         build: .
@@ -70,6 +96,11 @@ services:
                 condition: service_healthy
         expose:
             - '8000'
+        # The image's HEALTHCHECK asks GET /up every 15 s.
+        stop_grace_period: 30s
+        mem_limit: ${APP_MEMORY_LIMIT:-512m}
+        pids_limit: 256
+        logging: *default-logging
 
     queue:
         image: chhapo:latest
@@ -86,7 +117,34 @@ services:
                 # The app container runs the migrations, so wait for it.
                 condition: service_healthy
         healthcheck:
+            # The image's check asks the HTTP server, which only `app` runs.
             disable: true
+        stop_grace_period: 60s
+        mem_limit: ${QUEUE_MEMORY_LIMIT:-256m}
+        pids_limit: 128
+        logging: *default-logging
+
+    # Runs scheduled tasks every minute (schedule:work), such as the hourly
+    # uploads:prune retention job. Run exactly one scheduler per stack.
+    scheduler:
+        image: chhapo:latest
+        restart: unless-stopped
+        command: ['scheduler']
+        environment:
+            <<: *app-env
+        volumes:
+            - storage:/app/storage
+        depends_on:
+            db:
+                condition: service_healthy
+            app:
+                condition: service_healthy
+        healthcheck:
+            disable: true
+        stop_grace_period: 60s
+        mem_limit: ${SCHEDULER_MEMORY_LIMIT:-256m}
+        pids_limit: 128
+        logging: *default-logging
 
     web:
         image: nginx:1.27-alpine
@@ -98,6 +156,35 @@ services:
         depends_on:
             app:
                 condition: service_healthy
+        healthcheck:
+            test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1/up || exit 1']
+            interval: 15s
+            timeout: 3s
+            retries: 5
+        mem_limit: ${WEB_MEMORY_LIMIT:-128m}
+        logging: *default-logging
+
+    # One-off PostgreSQL backups into ./backups (not started by `up`):
+    #   docker compose run --rm backup                       # dump now
+    #   docker compose run --rm backup restore <file.dump>   # restore one
+    backup:
+        image: postgres:16-alpine
+        profiles: ['backup']
+        entrypoint: ['sh', '/usr/local/bin/chhapo-backup']
+        command: ['dump']
+        environment:
+            PGHOST: db
+            PGUSER: ${POSTGRES_USER:-chhapo}
+            PGPASSWORD: ${POSTGRES_PASSWORD:-chhapo}
+            PGDATABASE: ${POSTGRES_DB:-chhapo}
+            BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+        volumes:
+            - ./docker/backup.sh:/usr/local/bin/chhapo-backup:ro
+            - ./backups:/backups
+        depends_on:
+            db:
+                condition: service_healthy
+        logging: *default-logging
 
 volumes:
     pgdata:

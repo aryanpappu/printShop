@@ -22,8 +22,17 @@
 - Staff sign in at `/login` and see a live queue of orders at `/staff`.
 - Move each order through **Pending → Printing → Ready → Collected** (or cancel it), mark it paid, and download its files.
 - The owner sets the price list (per page, binding, photo-sheet fee) and prints the shop's QR code at `/staff/settings`.
+- Search every order the shop has taken at `/staff/orders` (by code, customer name or phone, filtered by status and day), and open any order to download its files or change its status and payment.
+- When an order is marked **Ready**, the customer gets a text message if they left a phone number (see [SMS](#sms)).
+- The owner sees takings at `/staff/reports`: orders, collected, cancelled, revenue collected and unpaid amounts for any date range (days counted in Nepal time), day by day, with pages printed by paper size and colour, and a CSV download.
+- The owner manages the team at `/staff/team`: add staff or co-owners with a starting password, change roles, set a new password for someone who's locked out, and remove people. A shop always keeps at least one owner.
+- Everyone changes their own name, email and password at `/staff/account` (the current password is needed to change the email or password).
 
-The product and technical plan, including the roadmap, is in [docs/PLAN.md](docs/PLAN.md).
+**For the platform admin**
+
+- Admins see every shop with its order counts at `/admin`, open a new shop together with its first owner, and pause or resume a shop's online orders.
+
+The full feature list, with what is done, next and planned, is in [docs/FEATURES.md](docs/FEATURES.md). The product and technical plan is in [docs/PLAN.md](docs/PLAN.md).
 
 ## Tech stack
 
@@ -68,18 +77,20 @@ Then open:
 | http://localhost:8080 | Home page |
 | http://localhost:8080/s/demo | The demo shop's customer order page (what its QR code opens) |
 | http://localhost:8080/login | Staff sign-in |
-| http://localhost:8080/up | Health check |
+| http://localhost:8080/up | Health check (the process is up) |
+| http://localhost:8080/ready | Readiness check (the database answers too; `503` if not) |
 
-The stack has four services:
+The stack has five services (plus a one-off `backup` service, see [Operations](#operations)):
 
 | Service | What it does |
 | --- | --- |
 | `db` | PostgreSQL 16, data kept in the `pgdata` volume |
 | `app` | The Chhapo binary. On start it runs `migrate --force` and the idempotent `db:seed --force`, then serves HTTP on port 8000 |
 | `queue` | `queue:work`, the background job worker |
+| `scheduler` | `schedule:work`, which runs scheduled tasks such as the hourly `uploads:prune` |
 | `web` | nginx on host port 8080 (`HTTP_PORT`), proxying to `app:8000`, with a 30 MB upload limit |
 
-Uploaded files live on the `storage` volume (`/app/storage`), shared by `app` and `queue`. Stop the stack with `docker compose down`; add `-v` only if you also want to delete the database and the uploads.
+Uploaded files live on the `storage` volume (`/app/storage`), shared by `app`, `queue` and `scheduler`. Stop the stack with `docker compose down`; add `-v` only if you also want to delete the database and the uploads.
 
 ### Demo login
 
@@ -89,6 +100,8 @@ The seeder creates a demo shop (slug `demo`) and its owner:
 - Password: `password`
 
 Set `SEED_OWNER_EMAIL` and `SEED_OWNER_PASSWORD` in `.env` before the first start to choose your own. The seeder never changes a user or shop that already exists.
+
+To get a platform admin (who logs in to `/admin`), also set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` (at least 8 characters) and run the seeder again. It creates that account without a shop, or makes an existing account with that email an admin without changing its password. With either variable empty, no admin is created.
 
 ### Using it from phones on the shop Wi-Fi
 
@@ -115,7 +128,71 @@ docker compose run --rm app route:list
 docker compose build && docker compose up -d     # deploy a new version
 ```
 
-The image's entrypoint (`docker/entrypoint.sh`) accepts `serve` (default), `queue`, `healthcheck`, or any command of the binary.
+The image's entrypoint (`docker/entrypoint.sh`) accepts `serve` (default), `queue`, `scheduler`, `healthcheck`, or any command of the binary.
+
+## Operations
+
+### What runs where
+
+Every service restarts on failure (`restart: unless-stopped`), has a health check where it serves HTTP (`app`, `web`, `db`), a memory cap (`APP_MEMORY_LIMIT`, `QUEUE_MEMORY_LIMIT`, `SCHEDULER_MEMORY_LIMIT`, `WEB_MEMORY_LIMIT`, `DB_MEMORY_LIMIT`), and Docker keeps its logs in rotated files (5 × 10 MB per container). Point a load balancer or uptime monitor at `/up` (process alive) or `/ready` (database reachable).
+
+### Logs
+
+The app logs JSON lines to stderr in Docker (`LOG_FORMAT=json`); nginx writes one JSON access-log line per request with the same `request_id` the app returns in `X-Request-Id`. Order events are logged as `Order placed.`, `Order status changed.` and `Order payment_status changed.` with the order ID, code and shop ID, never the customer's name or phone. Laravel's own per-request lines are at debug level in production; set `LOG_LEVEL=info,web=debug` to see them.
+
+```shell
+docker compose logs -f app queue scheduler web
+docker compose logs app | grep '"Order placed."'
+```
+
+Server errors are logged with `APP_DEBUG=false` (always, in Docker), so visitors see a plain error page and never a message or stack trace.
+
+### File retention
+
+Customers' files are deleted on a schedule (`uploads:prune`, hourly, run by the `scheduler` service):
+
+- uploads that never made it onto an order are deleted after `UPLOAD_ORPHAN_HOURS` (default 24);
+- the files of orders **collected or cancelled** more than `UPLOAD_RETENTION_DAYS` ago (default 7) are deleted. The order and its line items stay for the shop's records, and the upload is marked `purged_at`; downloading it answers `410 Gone` with a short explanation. `UPLOAD_RETENTION_DAYS=0` keeps those files.
+
+Run it by hand with `docker compose exec app ./app uploads:prune`, and list the schedule with `docker compose exec app ./app schedule:list`.
+
+### Security
+
+- Pages send a `Content-Security-Policy` with a fresh script nonce per request (Vite's tags carry it; styles allow inline for MUI/Emotion), `Referrer-Policy`, `Permissions-Policy`, `X-Frame-Options: SAMEORIGIN` and `X-Content-Type-Options: nosniff`. `Strict-Transport-Security` is added only when `APP_URL` starts with `https://`. The code is in `support/security`.
+- Placing orders is limited per IP address to 10 a minute and 60 an hour; uploads to 60 a minute; staff logins to 5 failed tries a minute.
+- Uploads are checked by their bytes, not their names: PDFs must parse, and photos must decode as the JPEG, PNG or WebP they claim to be (and stay under 100 megapixels).
+- The session cookie gets the `Secure` flag automatically when the request arrived over HTTPS (directly or via `X-Forwarded-Proto` from the proxy). Set `SESSION_SECURE_COOKIE=true` to force it.
+- Builds in `/build/` are served with `Cache-Control: public, max-age=31536000, immutable`, and nginx gzips text responses.
+
+### Backups
+
+`docker/backup.sh` dumps PostgreSQL with `pg_dump` (custom format, compressed) into `./backups`, and deletes dumps older than `BACKUP_KEEP_DAYS` (default 14). It runs in the `backup` service, which `docker compose up` doesn't start:
+
+```shell
+docker compose run --rm backup          # writes backups/chhapo-<UTC time>.dump
+docker compose run --rm backup list
+```
+
+Schedule it with cron on the host, and copy `./backups` somewhere off the machine:
+
+```cron
+15 2 * * * cd /srv/chhapo && docker compose run --rm backup >> backups/backup.log 2>&1
+```
+
+Uploaded files are short-lived by design (see File retention), so the database is what matters. To keep the files too: `docker compose run --rm --no-deps --user root -v "$PWD/backups:/backups" --entrypoint tar app czf /backups/storage-$(date +%F).tgz -C /app storage/app`.
+
+### Restoring a backup
+
+1. Stop everything that writes to the database: `docker compose stop app queue scheduler web`.
+2. Restore the dump (it replaces the current data, table by table, in one transaction):
+
+   ```shell
+   docker compose run --rm backup restore chhapo-20261211T021500Z.dump
+   ```
+
+3. Start the stack again: `docker compose up -d`. Migrations newer than the dump run on start.
+
+To restore onto a new machine, start only the database first (`docker compose up -d db`), restore, then `docker compose up -d`.
 
 ## Local development
 
@@ -139,6 +216,21 @@ npm run dev
 
 To try the order page from your phone during development, run the server on your LAN address and set `APP_URL` to match.
 
+## SMS
+
+When staff mark an order **Ready**, Chhapo texts the customer "Chhapo: your order ABCDE at <shop> is ready to collect." if they left a phone number. A 10-digit Nepali mobile number such as `9800000000` is sent to `+9779800000000`; numbers that can't take a text are skipped. The text goes out from the queue worker (`queue:work`), so the counter never waits for it, and a failed send is logged and retried without undoing the status change.
+
+By default `SMS_SENDER=log`, which only writes the message to the log. To send real texts through [Telnyx](https://telnyx.com), set these in `.env` and restart the app and the queue worker:
+
+| Variable | What it is |
+| --- | --- |
+| `SMS_SENDER` | `telnyx` to send real messages (`log` to only log them) |
+| `TELNYX_KEY` | API key from the Telnyx portal |
+| `SMS_FROM` | The number or sender ID messages come from, such as `+15555550100` |
+| `TELNYX_MESSAGING_PROFILE_ID` | Optional. A messaging profile; with it, `SMS_FROM` may be left empty and Telnyx picks a number from the profile |
+
+In the Docker stack these reach the `app` and `queue` containers only through the `x-app-env` block in `docker-compose.yml`, so make sure it passes `SMS_FROM`, `TELNYX_KEY` and `TELNYX_MESSAGING_PROFILE_ID` as it does `SMS_SENDER`. To see message text in local logs, set `LOG_LEVEL=info,sms=debug`. Check that your Telnyx number can deliver to Nepali carriers before relying on it.
+
 ## Tests and checks
 
 ```shell
@@ -154,25 +246,30 @@ Feature tests use PostgreSQL: each test package borrows a numbered copy of the d
 
 ```text
 bootstrap/app.go        application options: routes, middleware, migrations, seeders, jobs
-routes/                 web.go (pages), api.go (uploads), channels.go
+routes/                 web.go (pages), api.go (uploads), ops.go (/ready), channels.go
 handlers/               one package per resource
   orders/               customer order page, placing an order, order status
   uploads/              POST /api/shops/{shop}/uploads
   queue/                staff queue
-  shoporders/           staff status and payment updates
+  shoporders/           staff order history, order detail, status and payment updates
+  reports/              owner reports and CSV export
   orderfiles/           staff file downloads
   settings/             owner price list and QR code
   sessions/             sign-in and sign-out
-actions/                shop and order domain actions (opening a shop, placing an order)
+actions/                shop and order domain actions (opening a shop, placing an order, reports)
+events/, listeners/     order status events and the "ready" text listener
+notifications/          customer notifications (SMS)
 models/                 Shop, User, Order, OrderItem, Upload, price models
 support/pricing/        price calculation in paisa
-support/pages/          PDF and photo page counting
+support/pages/          PDF and photo page counting, upload content checks
+support/security/       security headers (CSP nonce) and the order rate limit
+commands/               console commands and the schedule (uploads:prune retention job)
 database/migrations/    schema
 database/seeders/       demo shop and owner
 resources/js/           Inertia React pages, layouts and components
 resources/views/        root HTML template (embedded in the binary)
 tests/                  Go feature tests
-docker/                 nginx config and container entrypoint
+docker/                 nginx config, container entrypoint, Postgres backup script
 docs/PLAN.md            product and technical plan, roadmap
 ```
 
@@ -190,13 +287,14 @@ Copy `app`, `public/` and `storage/` to the server, keep them side by side, and 
 ./app db:seed --force
 ./app                 # serve (SERVER_HOST=0.0.0.0 SERVER_PORT=8000)
 ./app queue:work      # in a second process
+./app schedule:work   # in a third (or cron: * * * * * ./app schedule:run)
 ```
 
 Set at least `APP_ENV=production`, `APP_DEBUG=false`, `APP_KEY`, `APP_URL` and `DATABASE_URL`. See the framework's [deployment guide](https://laravel.com/go/docs/deployment).
 
 ## Roadmap
 
-Online payment (eSewa, Khalti), SMS when an order is ready, live updates over WebSockets, page ranges, Word-to-PDF conversion, S3 storage, and later multi-shop sign-up and printer integration. Details in [docs/PLAN.md](docs/PLAN.md#roadmap).
+Online payment (eSewa, Khalti), live updates over WebSockets, page ranges, Word-to-PDF conversion, S3 storage, and later multi-shop sign-up and printer integration. Details in [docs/PLAN.md](docs/PLAN.md#roadmap).
 
 ## License
 

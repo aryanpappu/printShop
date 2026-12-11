@@ -5,7 +5,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
+	_ "image/jpeg"
+	_ "image/png"
 	"os"
+
+	_ "golang.org/x/image/webp"
 
 	"github.com/pdfcpu/pdfcpu/pkg/api"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
@@ -41,6 +46,10 @@ func Count(ctx context.Context, path, contentType string) (int64, Kind, error) {
 	}
 
 	if kind == Photo {
+		if err := checkImage(path, contentType); err != nil {
+			return 0, "", err
+		}
+
 		return 1, Photo, nil
 	}
 
@@ -65,4 +74,39 @@ func Count(ctx context.Context, path, contentType string) (int64, Kind, error) {
 	}
 
 	return int64(count), Document, nil
+}
+
+// MaxImagePixels keeps a photo's decoded size printable and stops tiny files
+// that claim to be enormous images (decompression bombs).
+const MaxImagePixels = 100_000_000
+
+// imageFormats maps an accepted photo type to the decoder that must read it.
+var imageFormats = map[string]string{
+	"image/jpeg": "jpeg",
+	"image/png":  "png",
+	"image/webp": "webp",
+}
+
+// checkImage reads a photo's header with Go's own decoders, so a file whose
+// first bytes only look like an image, or that is a different kind of image
+// than its type says, is rejected before it is stored.
+func checkImage(path, contentType string) error {
+	file, err := os.Open(path)
+	if err != nil {
+		return fmt.Errorf("pages: open: %w", err)
+	}
+	defer file.Close()
+
+	cfg, format, err := image.DecodeConfig(file)
+	if err != nil {
+		return fmt.Errorf("pages: read image: %w", err)
+	}
+	if format != imageFormats[contentType] {
+		return fmt.Errorf("pages: the file is %s data but was detected as %s", format, contentType)
+	}
+	if cfg.Width < 1 || cfg.Height < 1 || int64(cfg.Width)*int64(cfg.Height) > MaxImagePixels {
+		return fmt.Errorf("pages: the image is %dx%d pixels", cfg.Width, cfg.Height)
+	}
+
+	return nil
 }

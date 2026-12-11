@@ -1,6 +1,8 @@
 package orderfiles
 
 import (
+	"net/http"
+
 	"go.laravel.com/model"
 	"go.laravel.com/storage"
 	"go.laravel.com/web"
@@ -19,6 +21,12 @@ func Show(r *web.Request) *web.Response {
 	item, err := model.Query[models.OrderItem]().With("upload").WhereEq("order_id", order.ID).FromRoute(r, "item")
 	if err != nil {
 		return web.Fail(err)
+	}
+
+	// The retention job deletes the files of old collected or cancelled orders
+	// and keeps the order itself, so say why the file isn't there any more.
+	if item.Upload.PurgedAt != nil {
+		return web.Abortf(http.StatusGone, "This file was deleted after the order was finished, as Chhapo keeps customers' files only for a few days. Ask the customer to send it again.")
 	}
 
 	return web.DiskDownload(storage.Use("local"), item.Upload.Path, item.Upload.OriginalName)

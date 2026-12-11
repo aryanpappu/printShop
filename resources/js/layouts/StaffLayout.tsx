@@ -14,7 +14,7 @@ import type { ReactNode } from 'react';
 import Logo from '@/components/Logo';
 
 interface SharedProps {
-    auth: { name: string; role: string } | null;
+    auth: { name: string; role: string; super_admin?: boolean; has_shop?: boolean } | null;
     [key: string]: unknown;
 }
 
@@ -58,9 +58,18 @@ export default function StaffLayout({ children, shopName }: { children: ReactNod
                         <Typography variant="body2" color="text.secondary" noWrap>
                             {shopName}
                         </Typography>
-                        <Box sx={{ ml: 'auto', display: 'flex', gap: 1, alignItems: 'center' }}>
-                            {tab('/staff', 'Print queue')}
+                        <Box sx={{ ml: 'auto', display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
+                            {props.auth?.has_shop !== false && tab('/staff', 'Print queue')}
+                            {props.auth?.has_shop !== false && tab('/staff/orders', 'Orders')}
                             {props.auth?.role === 'owner' && tab('/staff/settings', 'Prices & QR')}
+                            {props.auth?.role === 'owner' &&
+                                props.auth.has_shop !== false &&
+                                tab('/staff/team', 'Team')}
+                            {props.auth?.role === 'owner' &&
+                                props.auth.has_shop !== false &&
+                                tab('/staff/reports', 'Reports')}
+                            {props.auth?.super_admin === true && tab('/admin', 'Shops')}
+                            {tab('/staff/account', 'Account')}
                             <Button
                                 size="small"
                                 color="inherit"

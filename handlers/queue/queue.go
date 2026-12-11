@@ -13,6 +13,9 @@ import (
 // the orders finished in the last day.
 func Index(r *web.Request) *web.Response {
 	user := models.CurrentUser(r)
+	if user.ShopID == nil && user.SuperAdmin {
+		return web.RedirectRoute("admin")
+	}
 	if user.ShopID == nil {
 		return web.Abortf(403, "Your account isn't linked to a shop yet.")
 	}

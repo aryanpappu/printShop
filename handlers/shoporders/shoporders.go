@@ -1,13 +1,17 @@
 package shoporders
 
 import (
+	"log/slog"
+
 	"go.laravel.com/db"
+	"go.laravel.com/event"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
+	"app/events"
 	"app/models"
 )
 
@@ -46,8 +50,13 @@ func Update(r *web.Request) *web.Response {
 		values["payment_status"] = form.PaymentStatus.Value
 	}
 
+	previous := order.Status
 	if err := model.Update(r, &order, values); err != nil {
 		return web.Fail(err)
+	}
+
+	if form.Status.Present {
+		statusChanged(r, order, previous)
 	}
 
 	inertia.Flash(r, "toast", "Order "+order.Code+" updated.")
@@ -65,4 +74,21 @@ func Find(r *web.Request) (models.Order, error) {
 	}
 
 	return model.Query[models.Order]().WhereEq("shop_id", shopID).FromRoute(r, "order")
+}
+
+// statusChanged tells the order's listeners (such as the customer's "ready"
+// text) about the move. The order is already saved, so a failing listener is
+// logged and never fails the counter's update.
+func statusChanged(r *web.Request, order models.Order, previous models.OrderStatus) {
+	err := event.Dispatch(r, events.OrderStatusChanged{
+		OrderID:       order.ID,
+		ShopID:        order.ShopID,
+		Code:          order.Code,
+		CustomerPhone: order.CustomerPhone,
+		From:          previous,
+		To:            order.Status,
+	})
+	if err != nil {
+		slog.ErrorContext(r, "Order status listeners failed.", "order", order.ID, "error", err)
+	}
 }
