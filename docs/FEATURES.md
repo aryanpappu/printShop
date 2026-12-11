@@ -41,7 +41,9 @@ The product and technical plan is in [PLAN.md](PLAN.md).
 | Shop hours, closures and map link; "Closed now, printed when the shop opens" notice | Done |
 | Student checkbox and bulk discounts shown on the order | Done |
 | Order history by phone number and quick reorder | Planned |
-| Nepali language interface | Planned |
+| Nepali language (नेपाली) with an English switch: customer pages open in Nepali, staff pages in English, choice remembered (`?lang=en|ne`) | Done |
+| Amounts as रु. with optional Nepali digits; Nepali BS month names | Done |
+| Server messages, receipts and the ready SMS in the customer's language | Done |
 
 ## Shop staff
 
