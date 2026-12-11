@@ -32,7 +32,9 @@ func Options() laravel.Options {
 			Health:   "/up",
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
-			m.Proxies = []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"}
+			// Loopback covers a tunnel or reverse proxy on the same host (such as
+			// cloudflared) when the app listens on 127.0.0.1 only.
+			m.Proxies = []string{"127.0.0.0/8", "::1/128", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"}
 
 			// CSP (with a per-request nonce), Referrer-Policy, Permissions-Policy
 			// and HSTS on https. Outermost in the web group so the nonce is set
