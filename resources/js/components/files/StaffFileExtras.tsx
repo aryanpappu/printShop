@@ -6,6 +6,7 @@ import MuiLink from '@mui/material/Link';
 import { alpha } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
+import { t } from '@/i18n';
 import FileThumb, { officeKind } from '@/components/files/FileThumb';
 import { officeTypes } from '@/lib/uploads';
 import type { Order, OrderItem } from '@/types';
@@ -27,7 +28,7 @@ export function PageRangeChip({ item }: { item: OrderItem }) {
         <Chip
             size="small"
             color="warning"
-            label={`Print pages ${item.page_range} only`}
+            label={t('files.print_pages_only', { range: item.page_range })}
             sx={{ mt: 0.5, height: 22, fontWeight: 600, '& .MuiChip-label': { px: 1 } }}
         />
     );
@@ -39,9 +40,9 @@ export function OriginalFileLink({ order, item }: { order: Pick<Order, 'id'>; it
     const ext = item.upload?.original_name.split('.').pop()?.toLowerCase() ?? 'original';
     return (
         <Typography variant="caption" component="p" color="text.secondary" sx={{ mt: 0.25 }}>
-            Converted to PDF ·{' '}
+            {t('files.converted')} ·{' '}
             <MuiLink href={`${fileUrl(order, item)}?original=1`} sx={{ fontWeight: 600 }}>
-                Download the original .{ext}
+                {t('files.download_original', { ext })}
             </MuiLink>
         </Typography>
     );
@@ -71,11 +72,13 @@ export function PPSheetBlock({ order }: { order: Order }) {
                             sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 0.75 }}
                         >
                             <FaceIcon sx={{ fontSize: 18, color: 'secondary.dark' }} />
-                            Passport-size photos: {perSheet} per A4 sheet × {item.copies} sheet
-                            {item.copies === 1 ? '' : 's'}
+                            {t('files.pp_sheet', {
+                                per: perSheet,
+                                sheets: t('order.sheet_count', { count: item.copies }),
+                            })}
                         </Typography>
                         <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.25 }}>
-                            35 × 45 mm, colour. Print at actual size (100%), then cut on the marks.
+                            {t('files.pp_hint')}
                         </Typography>
                         <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 1.5, mt: 0.5 }}>
                             <MuiLink
@@ -84,10 +87,10 @@ export function PPSheetBlock({ order }: { order: Order }) {
                                 sx={{ fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 0.5 }}
                             >
                                 <PictureAsPdfIcon sx={{ fontSize: 16 }} />
-                                Print-ready PDF
+                                {t('files.print_ready')}
                             </MuiLink>
                             <MuiLink href={fileUrl(order, item)} variant="caption" sx={{ fontWeight: 600 }}>
-                                The photo
+                                {t('files.the_photo')}
                             </MuiLink>
                         </Box>
                     </Box>

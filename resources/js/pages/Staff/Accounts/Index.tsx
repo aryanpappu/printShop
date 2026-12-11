@@ -13,6 +13,7 @@ import Typography from '@mui/material/Typography';
 import { useState } from 'react';
 import type { MouseEvent } from 'react';
 
+import { t, useT } from '@/i18n';
 import AccountDialog from '@/components/accounts/AccountDialog';
 import StaffLayout from '@/layouts/StaffLayout';
 import { npr } from '@/lib/format';
@@ -29,6 +30,7 @@ interface Props {
 
 /** Staff/Accounts/Index lists the shop's credit (udharo) accounts and what each owes. */
 export default function AccountsIndex({ shop, accounts, total_owed: totalOwed, can_manage: canManage }: Props) {
+    useT();
     const [creating, setCreating] = useState(false);
     const [showClosed, setShowClosed] = useState(false);
     const visible = accounts.filter((a) => showClosed || !a.archived_at);
@@ -36,7 +38,7 @@ export default function AccountsIndex({ shop, accounts, total_owed: totalOwed, c
 
     return (
         <StaffLayout shopName={shop.name}>
-            <Head title="Credit accounts" />
+            <Head title={t('accounts.title')} />
 
             <Stack
                 direction={{ xs: 'column', sm: 'row' }}
@@ -45,15 +47,13 @@ export default function AccountsIndex({ shop, accounts, total_owed: totalOwed, c
             >
                 <Box>
                     <Typography variant="h5" component="h1" sx={{ fontWeight: 700 }}>
-                        Credit accounts
+                        {t('accounts.title')}
                     </Typography>
-                    <Typography color="text.secondary">
-                        Regular customers who pay later (udharo). Customers owe {npr(totalOwed)} in all.
-                    </Typography>
+                    <Typography color="text.secondary">{t('accounts.lead', { amount: npr(totalOwed) })}</Typography>
                 </Box>
                 {canManage && (
                     <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreating(true)}>
-                        New account
+                        {t('accounts.new')}
                     </Button>
                 )}
             </Stack>
@@ -62,9 +62,7 @@ export default function AccountsIndex({ shop, accounts, total_owed: totalOwed, c
                 <Card variant="outlined">
                     <CardContent>
                         <Typography color="text.secondary">
-                            {canManage
-                                ? 'No accounts yet. Open one for a school, office or regular customer who pays at the end of the month.'
-                                : 'No accounts yet. Ask the owner to open one.'}
+                            {canManage ? t('accounts.none_manage') : t('accounts.none')}
                         </Typography>
                     </CardContent>
                 </Card>
@@ -87,10 +85,10 @@ export default function AccountsIndex({ shop, accounts, total_owed: totalOwed, c
                                             </Typography>
                                             <Typography variant="body2" color="text.secondary" noWrap>
                                                 {[account.organisation, account.phone].filter(Boolean).join(' · ') ||
-                                                    'No phone'}
+                                                    t('accounts.no_phone')}
                                             </Typography>
                                             {account.archived_at && (
-                                                <Chip size="small" label="Closed" sx={{ mt: 0.5 }} />
+                                                <Chip size="small" label={t('accounts.closed')} sx={{ mt: 0.5 }} />
                                             )}
                                         </Box>
                                         <Box sx={{ textAlign: 'right', flexShrink: 0 }}>
@@ -101,13 +99,13 @@ export default function AccountsIndex({ shop, accounts, total_owed: totalOwed, c
                                                 }}
                                             >
                                                 {account.balance_paisa < 0
-                                                    ? `${npr(-account.balance_paisa)} ahead`
+                                                    ? t('accounts.ahead', { amount: npr(-account.balance_paisa) })
                                                     : npr(account.balance_paisa)}
                                             </Typography>
                                             <Typography variant="caption" color="text.secondary">
                                                 {account.credit_limit_paisa > 0
-                                                    ? `Limit ${npr(account.credit_limit_paisa)}`
-                                                    : 'No limit'}
+                                                    ? t('accounts.limit', { amount: npr(account.credit_limit_paisa) })
+                                                    : t('accounts.no_limit')}
                                             </Typography>
                                         </Box>
                                     </Stack>
@@ -118,7 +116,7 @@ export default function AccountsIndex({ shop, accounts, total_owed: totalOwed, c
                     {closed > 0 && (
                         <FormControlLabel
                             control={<Switch checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />}
-                            label={`Show closed accounts (${closed})`}
+                            label={t('accounts.show_closed', { n: closed })}
                         />
                     )}
                 </Stack>

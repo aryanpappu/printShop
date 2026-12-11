@@ -1,6 +1,7 @@
 // Mirrors support/pageranges on the server: reads the pages a customer wants
 // printed from a file, such as "1-5, 8". The server checks the range again
 // against the file's page count when the order is placed.
+import { t } from '@/i18n';
 
 export const maxPageRangeLength = 200;
 const maxParts = 50;
@@ -21,24 +22,24 @@ interface Span {
 
 class RangeError extends Error {}
 
-const example = 'Enter pages such as 1-5, 8, or leave it empty for all pages.';
+const example = () => t('range.example');
 
 function number(raw: string, total: number): number {
     const text = raw.trim();
     if (text === '' || !/^[0-9]+$/.test(text) || text.length > 6) {
-        throw new RangeError(`${JSON.stringify(text)} isn’t a page number. Use ranges such as 1-5, 8.`);
+        throw new RangeError(t('range.not_number', { text: JSON.stringify(text) }));
     }
     const page = Number.parseInt(text, 10);
-    if (page < 1) throw new RangeError('Page numbers start at 1.');
+    if (page < 1) throw new RangeError(t('range.starts_at_1'));
     if (page > total) {
-        if (total === 1) throw new RangeError('This file has only 1 page.');
-        throw new RangeError(`This file has only ${total} pages, so there’s no page ${page}.`);
+        if (total === 1) throw new RangeError(t('range.single_page'));
+        throw new RangeError(t('range.only_n', { total, page }));
     }
     return page;
 }
 
 function parsePart(part: string, total: number): Span {
-    if (part === '') throw new RangeError(example);
+    if (part === '') throw new RangeError(example());
 
     const dash = part.indexOf('-');
     if (dash < 0) {
@@ -47,13 +48,13 @@ function parsePart(part: string, total: number): Span {
     }
     const from = part.slice(0, dash);
     const to = part.slice(dash + 1);
-    const notRange = `${JSON.stringify(part)} isn’t a page range. Write ranges such as 2-5.`;
+    const notRange = t('range.not_range', { text: JSON.stringify(part) });
     if (to.includes('-')) throw new RangeError(notRange);
     if (from.trim() === '' && to.trim() === '') throw new RangeError(notRange);
 
     const start = from.trim() === '' ? 1 : number(from, total);
     const end = to.trim() === '' ? total : number(to, total);
-    if (start > end) throw new RangeError(`Write ${part} with the lower page first, such as ${end}-${start}.`);
+    if (start > end) throw new RangeError(t('range.lower_first', { part, end: String(end), start: String(start) }));
 
     return { from: start, to: end };
 }
@@ -78,19 +79,19 @@ function merge(spans: Span[]): Span[] {
  * the first. Overlapping parts count each page once.
  */
 export function parsePageRange(input: string, total: number): PageRangeResult {
-    if (total < 1) return { ok: false, error: 'This file has no pages to print.' };
+    if (total < 1) return { ok: false, error: t('range.no_pages') };
 
     let text = input.trim();
     if (text === '' || text.toLowerCase() === 'all') return { ok: true, selection: { text: '', pages: total } };
     if (new TextEncoder().encode(text).length > maxPageRangeLength) {
-        return { ok: false, error: 'That page range is too long. Use ranges such as 1-5, 8.' };
+        return { ok: false, error: t('range.too_long') };
     }
 
     // Phones type en and em dashes for "-".
     text = text.replace(/[–—‒−]/g, '-');
     const parts = text.split(/[,;]/).filter((part) => part !== '');
-    if (parts.length === 0) return { ok: false, error: example };
-    if (parts.length > maxParts) return { ok: false, error: `Use at most ${maxParts} parts in a page range.` };
+    if (parts.length === 0) return { ok: false, error: example() };
+    if (parts.length > maxParts) return { ok: false, error: t('range.max_parts', { max: maxParts }) };
 
     try {
         const merged = merge(parts.map((part) => parsePart(part.trim(), total)));

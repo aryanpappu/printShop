@@ -5,16 +5,18 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import type { ReactNode } from 'react';
 
+import { formatNumber, t } from '@/i18n';
+import type { TKey } from '@/i18n';
 import { quantityLabel } from '@/lib/counter';
 import { bindingLabels, colorLabels, npr, paperLabels, sidesLabels } from '@/lib/format';
 import type { ReportInsights as Insights } from '@/types/reports';
 
-const number = new Intl.NumberFormat('en-IN');
-const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const number = { format: formatNumber };
+const weekdays = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 
 function hourLabel(hour: number) {
     const h = hour % 12 === 0 ? 12 : hour % 12;
-    return `${h}${hour < 12 ? 'am' : 'pm'}`;
+    return t(hour < 12 ? 'reports.hour_am' : 'reports.hour_pm', { h });
 }
 
 /** Busy hours and weekdays, and what customers choose most. */
@@ -27,17 +29,19 @@ export default function ReportInsights({ insights }: { insights?: Insights }) {
     const first = hours.findIndex((h) => h.orders > 0);
     const last = hours.length - 1 - [...hours].reverse().findIndex((h) => h.orders > 0);
     const shownHours = first === -1 ? [] : hours.slice(first, last + 1);
-    const days = insights.weekdays.map((orders, day) => ({ label: weekdays[day], orders }));
+    const days = insights.weekdays.map((orders, day) => ({
+        label: t(`weekday.short.${weekdays[day]}` as TKey),
+        orders,
+    }));
     const totalOrders = insights.online + insights.counter;
 
     return (
         <Box component="section" sx={{ mt: 4 }}>
             <Typography variant="h6" component="h2">
-                Busy times and popular choices
+                {t('reports.insights')}
             </Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-                In Nepal time. Busy times and where orders came from count every order placed; choices leave cancelled
-                orders out.
+                {t('reports.insights_hint')}
             </Typography>
 
             <Box
@@ -47,21 +51,21 @@ export default function ReportInsights({ insights }: { insights?: Insights }) {
                     gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' },
                 }}
             >
-                <Panel title="Orders by hour">
+                <Panel title={t('reports.by_hour')}>
                     {shownHours.length === 0 ? (
                         <Empty />
                     ) : (
                         <Columns bars={shownHours.map((h) => ({ label: h.label, value: h.orders }))} />
                     )}
                 </Panel>
-                <Panel title="Orders by weekday">
+                <Panel title={t('reports.by_weekday')}>
                     {totalOrders === 0 && days.every((d) => d.orders === 0) ? (
                         <Empty />
                     ) : (
                         <Columns bars={days.map((d) => ({ label: d.label, value: d.orders }))} />
                     )}
                 </Panel>
-                <Panel title="Top print choices" caption="By pages printed (pages × copies)">
+                <Panel title={t('reports.top_choices')} caption={t('reports.top_choices_hint')}>
                     {insights.options.length === 0 ? (
                         <Empty />
                     ) : (
@@ -69,14 +73,17 @@ export default function ReportInsights({ insights }: { insights?: Insights }) {
                             rows={insights.options.map((o) => ({
                                 label: `${paperLabels[o.paper_size]} · ${colorLabels[o.color_mode]} · ${sidesLabels[o.sides]}`,
                                 value: o.pages,
-                                detail: `${number.format(o.pages)} pages · ${number.format(o.files)} files`,
+                                detail: t('reports.choice_detail', {
+                                    pages: number.format(o.pages),
+                                    files: number.format(o.files),
+                                }),
                             }))}
                         />
                     )}
                 </Panel>
-                <Panel title="Binding" caption="Copies bound">
+                <Panel title={t('counter.binding')} caption={t('reports.copies_bound')}>
                     {insights.bindings.length === 0 ? (
-                        <Empty text="No binding in these days." />
+                        <Empty text={t('reports.no_binding')} />
                     ) : (
                         <Bars
                             rows={insights.bindings.map((b) => ({
@@ -87,9 +94,9 @@ export default function ReportInsights({ insights }: { insights?: Insights }) {
                         />
                     )}
                 </Panel>
-                <Panel title="Top services">
+                <Panel title={t('reports.top_services')}>
                     {insights.services.length === 0 ? (
-                        <Empty text="No services sold in these days." />
+                        <Empty text={t('reports.no_services')} />
                     ) : (
                         <Bars
                             rows={insights.services.map((s) => ({
@@ -100,12 +107,12 @@ export default function ReportInsights({ insights }: { insights?: Insights }) {
                         />
                     )}
                 </Panel>
-                <Panel title="Where orders came from">
+                <Panel title={t('reports.sources')}>
                     <Stack spacing={0.75}>
-                        <Fact label="QR (online)" value={number.format(insights.online)} />
-                        <Fact label="Counter" value={number.format(insights.counter)} />
-                        <Fact label="Discounts given" value={npr(insights.discount_paisa)} />
-                        <Fact label="Student orders" value={number.format(insights.student_orders)} />
+                        <Fact label={t('reports.qr_online')} value={number.format(insights.online)} />
+                        <Fact label={t('common.counter')} value={number.format(insights.counter)} />
+                        <Fact label={t('reports.discounts')} value={npr(insights.discount_paisa)} />
+                        <Fact label={t('reports.student_orders')} value={number.format(insights.student_orders)} />
                     </Stack>
                 </Panel>
             </Box>
@@ -131,7 +138,7 @@ function Panel({ title, caption, children }: { title: string; caption?: string; 
     );
 }
 
-function Empty({ text = 'No orders in these days.' }: { text?: string }) {
+function Empty({ text = t('reports.no_orders') }: { text?: string }) {
     return (
         <Typography variant="body2" color="text.disabled">
             {text}
@@ -176,7 +183,7 @@ function Columns({ bars }: { bars: { label: string; value: number }[] }) {
                     }}
                 >
                     <Typography variant="caption" sx={{ fontSize: 10, color: 'text.secondary' }}>
-                        {bar.value > 0 ? bar.value : ''}
+                        {bar.value > 0 ? number.format(bar.value) : ''}
                     </Typography>
                     <Box
                         sx={{

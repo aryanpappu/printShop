@@ -11,6 +11,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import type { FormEvent } from 'react';
 
+import { t } from '@/i18n';
 import type { PaymentSettingsProps } from '@/types/payments';
 
 /** ReceiptSettings sets what printed bills show: the shop's PAN or VAT number and a VAT line. */
@@ -33,20 +34,19 @@ export default function ReceiptSettings() {
         <Card component="section" className="no-print" sx={{ mt: 3 }}>
             <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
                 <Typography variant="h6" component="h2">
-                    Receipts
+                    {t('receiptsettings.title')}
                 </Typography>
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                    Printed bills show the shop&apos;s name, address and phone, and the number below. Bill numbers start
-                    again at 1 each fiscal year, on Shrawan 1.
+                    {t('receiptsettings.lead')}
                 </Typography>
                 <Stack component="form" spacing={2} onSubmit={submit} noValidate sx={{ maxWidth: 420 }}>
                     <TextField
-                        label="PAN or VAT number"
+                        label={t('receiptsettings.pan')}
                         inputMode="numeric"
                         value={form.data.pan_number}
                         onChange={(e) => form.setData('pan_number', e.target.value.trim())}
                         error={Boolean(form.errors.pan_number)}
-                        helperText={form.errors.pan_number ?? '9 digits. Leave empty if the shop has none.'}
+                        helperText={form.errors.pan_number ?? t('receiptsettings.pan_hint')}
                         slotProps={{ htmlInput: { maxLength: 9 } }}
                     />
                     <FormControlLabel
@@ -56,12 +56,9 @@ export default function ReceiptSettings() {
                                 onChange={(e) => form.setData('vat_registered', e.target.checked)}
                             />
                         }
-                        label="VAT registered: show 13% VAT included in the total"
+                        label={t('receiptsettings.vat')}
                     />
-                    <Alert severity="info">
-                        Chhapo prints a receipt, not a tax invoice. Check with the Inland Revenue Department (IRD) or
-                        your accountant which bills your shop must issue.
-                    </Alert>
+                    <Alert severity="info">{t('receiptsettings.ird')}</Alert>
                     <Button
                         type="submit"
                         variant="contained"
@@ -69,7 +66,7 @@ export default function ReceiptSettings() {
                         disabled={form.processing}
                         sx={{ alignSelf: 'flex-start' }}
                     >
-                        Save
+                        {t('common.save')}
                     </Button>
                 </Stack>
             </CardContent>

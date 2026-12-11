@@ -31,6 +31,7 @@ import Choice from '@/components/Choice';
 import FileThumb, { officeKind } from '@/components/files/FileThumb';
 import PPPhotoSection from '@/components/orders/PPPhotoSection';
 import ShopHoursNotice from '@/components/orders/ShopHoursNotice';
+import { t, useT } from '@/i18n';
 import PublicLayout from '@/layouts/PublicLayout';
 import { parsePageRange } from '@/lib/pageRanges';
 import { discountLabel, orderDiscount, ppPhotoCost } from '@/lib/pricing';
@@ -108,6 +109,7 @@ export default function Create({
     pp_photos: ppOptions,
     shop_hours: shopHours,
 }: Props) {
+    useT();
     const documentTypes = officeFiles ? [...acceptedTypes, ...officeTypes] : acceptedTypes;
     const ppSetPrice = shop.pp_set_paisa ?? null;
     const ppOffered = Boolean(ppOptions) && ppSetPrice !== null;
@@ -164,7 +166,7 @@ export default function Create({
                 update(setList, key, { upload: sent, progress: 1 });
                 return sent;
             } catch (error) {
-                const message = error instanceof Error ? error.message : 'Upload failed. Please tap Retry.';
+                const message = error instanceof Error ? error.message : t('upload.failed');
                 update(setList, key, { error: message });
                 return null;
             }
@@ -183,14 +185,13 @@ export default function Create({
             if (done.status === 'failed') {
                 update(setList, key, {
                     upload: undefined,
-                    error:
-                        done.failure ?? 'We couldn’t turn this file into a PDF. Please save it as a PDF and add that.',
+                    error: done.failure ?? t('order.convert_failed'),
                 });
             } else {
                 update(setList, key, { upload: done });
             }
         } catch (error) {
-            const message = error instanceof Error ? error.message : 'Converting failed. Please tap Retry.';
+            const message = error instanceof Error ? error.message : t('order.convert_retry');
             update(setList, key, { upload: undefined, error: message });
         }
     };
@@ -308,20 +309,20 @@ export default function Create({
     const hasErrors = Object.keys(errors).length > 0;
 
     const reason = (() => {
-        if (!open) return "This shop isn't taking online orders right now";
-        if (sizes.length === 0) return "This shop hasn't set its prices yet";
-        if (everything.length === 0) return 'Add a file to continue';
+        if (!open) return t('order.reason.closed');
+        if (sizes.length === 0) return t('order.reason.no_prices');
+        if (everything.length === 0) return t('order.reason.add_file');
         if (uploading) {
             const percent = Math.round((inFlight.reduce((sum, e) => sum + e.progress, 0) / inFlight.length) * 100);
-            return `Uploading… ${percent}%`;
+            return t('order.uploading', { percent });
         }
-        if (failed) return 'Retry or remove the file that didn’t upload';
-        if (converting.length > 0) return 'Converting your file to PDF…';
-        if (badRange) return 'Check the pages you chose';
+        if (failed) return t('order.reason.failed');
+        if (converting.length > 0) return t('order.reason.converting');
+        if (badRange) return t('order.reason.bad_range');
         if (readyPhotos.length > 0 && !collageOffered)
-            return `Photo sheets aren't available on ${paperLabels[paperSize]} paper`;
-        if (name.trim() === '') return 'Enter your name';
-        if (phoneInvalid) return 'Check your mobile number';
+            return t('order.reason.no_collage', { paper: paperLabels[paperSize] });
+        if (name.trim() === '') return t('order.reason.name');
+        if (phoneInvalid) return t('order.reason.phone');
         return null;
     })();
     const canSend = reason === null && !sending;
@@ -369,13 +370,13 @@ export default function Create({
         .map(([, message]) => message);
     const setRange = (key: string, pageRange: string) =>
         setFiles((list) => list.map((e) => (e.key === key ? { ...e, pageRange } : e)));
-    const documentHint = officeFiles
-        ? `PDF, Word, PowerPoint, JPG, PNG or WebP, up to ${formatSize(maxKb * 1024)} each. Photos print one per page.`
-        : `PDF, JPG, PNG or WebP, up to ${formatSize(maxKb * 1024)} each. Photos print one per page.`;
+    const documentHint = t(officeFiles ? 'order.files_hint_office' : 'order.files_hint', {
+        size: formatSize(maxKb * 1024),
+    });
 
     return (
         <PublicLayout title={shop.name}>
-            <Head title={`Print at ${shop.name}`} />
+            <Head title={t('order.title', { shop: shop.name })} />
             <Stack component="form" onSubmit={submit} noValidate spacing={4} sx={{ pb: hasErrors ? 30 : 16 }}>
                 <Box>
                     <Typography component="h1" variant="h5" sx={{ fontSize: { xs: 24, sm: 28 } }}>
@@ -391,13 +392,12 @@ export default function Create({
                         <Stack spacing={1.5} sx={{ mt: 2 }}>
                             {!open && (
                                 <Alert severity="warning" sx={{ borderRadius: 3 }}>
-                                    This shop isn't taking online orders right now. Please ask at the counter.
+                                    {t('order.closed')}
                                 </Alert>
                             )}
                             {open && sizes.length === 0 && (
                                 <Alert severity="warning" sx={{ borderRadius: 3 }}>
-                                    This shop hasn't set its prices yet, so it can't take online orders. Please ask at
-                                    the counter.
+                                    {t('order.no_prices')}
                                 </Alert>
                             )}
                             {errors.shop && (
@@ -409,7 +409,7 @@ export default function Create({
                     )}
                 </Box>
 
-                <Section step={1} title="Add your files" hint={documentHint}>
+                <Section step={1} title={t('order.step_files')} hint={documentHint}>
                     {files.length > 0 && (
                         <Stack component="ul" spacing={1} sx={{ listStyle: 'none', p: 0, m: 0, mb: 1 }}>
                             {files.map((file) => (
@@ -446,7 +446,7 @@ export default function Create({
                                         <IconButton
                                             size="small"
                                             onClick={() => remove(setFiles, file)}
-                                            aria-label={`Remove ${file.name}`}
+                                            aria-label={t('order.remove_file', { name: file.name })}
                                             sx={{ color: 'text.disabled', '&:hover': { color: 'error.main' } }}
                                         >
                                             <CloseIcon fontSize="small" />
@@ -480,14 +480,14 @@ export default function Create({
                         onClick={() => fileInput.current?.click()}
                         icon={<UploadFileOutlinedIcon />}
                     >
-                        {files.length > 0 ? 'Add more files' : 'Add files'}
+                        {files.length > 0 ? t('order.add_more_files') : t('order.add_files')}
                     </AddButton>
                     {errors.items && <ErrorText>{errors.items}</ErrorText>}
                 </Section>
 
-                <Section step={2} title="Print settings">
+                <Section step={2} title={t('order.step_settings')}>
                     <Typography variant="subtitle2" component="h3" sx={{ mb: 1 }}>
-                        Paper size
+                        {t('order.paper_size')}
                     </Typography>
                     <Box
                         sx={{
@@ -502,27 +502,27 @@ export default function Create({
                                 selected={paperSize === size}
                                 onSelect={() => choosePaper(size)}
                                 title={paperLabels[size]}
-                                hint={`from ${npr(cheapestPage(prices, size))}/page`}
+                                hint={t('order.from_per_page', { price: npr(cheapestPage(prices, size)) })}
                                 badge={size === 'A4' && sizes.length > 1 ? <DefaultChip /> : undefined}
                             />
                         ))}
                     </Box>
 
                     <Typography variant="subtitle2" component="h3" sx={{ mt: 2.5, mb: 1 }}>
-                        Colour, sides, copies and binding
+                        {t('order.settings_heading')}
                     </Typography>
                     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1 }}>
                         <Choice
                             selected={mode === 'UNIFORM'}
                             onSelect={() => setMode('UNIFORM')}
-                            title="Same for every file"
-                            hint="One choice for the whole order."
+                            title={t('order.uniform')}
+                            hint={t('order.uniform_hint')}
                         />
                         <Choice
                             selected={mode === 'PER_FILE'}
                             onSelect={() => setMode('PER_FILE')}
-                            title="Choose per file"
-                            hint="Set colour, sides, copies and binding for each file."
+                            title={t('order.per_file')}
+                            hint={t('order.per_file_hint')}
                         />
                     </Box>
                     {mode === 'UNIFORM' && (
@@ -537,7 +537,7 @@ export default function Create({
                     )}
                     {mode === 'PER_FILE' && files.length === 0 && (
                         <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
-                            Add your files first. Each file's settings show up here.
+                            {t('order.per_file_empty')}
                         </Typography>
                     )}
                     {mode === 'PER_FILE' && files.length > 0 && (
@@ -568,11 +568,11 @@ export default function Create({
 
                 <Section
                     step={3}
-                    title="Photo sheet (optional)"
+                    title={t('order.step_collage')}
                     hint={
                         collageOffered
-                            ? `Put up to ${perSheet} photos together on one colour ${paperLabels[paperSize]} sheet. Great for passport-style and project photos.`
-                            : `This shop doesn't print photo sheets on ${paperLabels[paperSize]} paper.`
+                            ? t('order.collage_hint', { count: perSheet, paper: paperLabels[paperSize] })
+                            : t('order.collage_none', { paper: paperLabels[paperSize] })
                     }
                 >
                     {photos.length > 0 && (
@@ -598,15 +598,15 @@ export default function Create({
                             </Box>
                             {failedPhotos.length > 0 && (
                                 <ErrorText>
-                                    {failedPhotos.length === 1
-                                        ? "1 photo didn't upload: "
-                                        : `${failedPhotos.length} photos didn't upload: `}
-                                    {failedPhotos[0].error}
+                                    {t('order.photos_failed', { count: failedPhotos.length })} {failedPhotos[0].error}
                                 </ErrorText>
                             )}
                             <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
-                                {readyPhotos.length} photo{readyPhotos.length === 1 ? '' : 's'} on {sheets} sheet
-                                {sheets === 1 ? '' : 's'} ·{' '}
+                                {t('order.photos_on_sheets', {
+                                    photos: t('order.photo_count', { count: readyPhotos.length }),
+                                    sheets: t('order.sheet_count', { count: sheets }),
+                                })}{' '}
+                                ·{' '}
                                 <Box component="strong" sx={{ color: 'text.primary' }}>
                                     {npr(collageCost(prices, paperSize, readyPhotos.length, perSheet))}
                                 </Box>
@@ -628,7 +628,7 @@ export default function Create({
                             onClick={() => photoInput.current?.click()}
                             icon={<AddPhotoAlternateOutlinedIcon />}
                         >
-                            Add photos for a sheet
+                            {t('order.add_photos')}
                         </AddButton>
                     )}
                     {errors.collage_upload_ids && <ErrorText>{errors.collage_upload_ids}</ErrorText>}
@@ -643,8 +643,8 @@ export default function Create({
                 {ppOffered && ppOptions && ppSetPrice !== null && (
                     <Section
                         step={4}
-                        title="Passport-size photos (optional)"
-                        hint={`35 × 45 mm photos, ${npr(ppSetPrice)} for each set of ${ppOptions.photos_per_set}. The shop cuts them for you.`}
+                        title={t('order.step_pp')}
+                        hint={t('order.pp_hint', { price: npr(ppSetPrice), count: ppOptions.photos_per_set })}
                     >
                         <PPPhotoSection
                             options={ppOptions}
@@ -673,15 +673,11 @@ export default function Create({
                     </Section>
                 )}
 
-                <Section
-                    step={ppOffered ? 5 : 4}
-                    title="Your details"
-                    hint="The shop calls out your name when your prints are ready."
-                >
+                <Section step={ppOffered ? 5 : 4} title={t('order.step_details')} hint={t('order.details_hint')}>
                     <Card sx={{ p: 2, borderRadius: 4 }}>
                         <Stack spacing={2}>
                             <TextField
-                                label="Name"
+                                label={t('order.name')}
                                 value={name}
                                 onChange={(e) => setName(e.target.value)}
                                 required
@@ -691,7 +687,7 @@ export default function Create({
                                 slotProps={{ htmlInput: { maxLength: 100 } }}
                             />
                             <TextField
-                                label="Mobile number (optional)"
+                                label={t('order.phone')}
                                 type="tel"
                                 value={phone}
                                 onChange={(e) => setPhone(e.target.value)}
@@ -701,19 +697,17 @@ export default function Create({
                                 error={Boolean(errors.customer_phone) || (phoneTouched && phoneInvalid)}
                                 helperText={
                                     errors.customer_phone ??
-                                    (phoneTouched && phoneInvalid
-                                        ? 'Enter a 10-digit mobile number that starts with 98 or 97.'
-                                        : "We'll text you when it's ready.")
+                                    (phoneTouched && phoneInvalid ? t('order.phone_invalid') : t('order.phone_hint'))
                                 }
                                 slotProps={{ htmlInput: { maxLength: 20, inputMode: 'tel' } }}
                             />
                             <TextField
-                                label="Note for the shop (optional)"
+                                label={t('order.note')}
                                 value={note}
                                 onChange={(e) => setNote(e.target.value)}
                                 multiline
                                 minRows={2}
-                                placeholder="e.g. staple each file separately"
+                                placeholder={t('order.note_placeholder')}
                                 error={Boolean(errors.note)}
                                 helperText={errors.note}
                                 slotProps={{ htmlInput: { maxLength: 500 } }}
@@ -723,7 +717,7 @@ export default function Create({
                                     control={
                                         <Checkbox checked={student} onChange={(e) => setStudent(e.target.checked)} />
                                     }
-                                    label={`I'm a student — I'll show my ID at the counter (${studentPercent}% off printing)`}
+                                    label={t('order.student', { percent: studentPercent })}
                                 />
                             )}
                         </Stack>
@@ -754,7 +748,7 @@ export default function Create({
                                 sx={{ mt: 1.5, borderRadius: 3, maxHeight: 160, overflowY: 'auto' }}
                             >
                                 <AlertTitle sx={{ mb: otherErrors.length > 0 ? 0.5 : 0 }}>
-                                    Your order wasn't sent
+                                    {t('order.not_sent')}
                                 </AlertTitle>
                                 {otherErrors.length > 0 && (
                                     <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
@@ -764,9 +758,7 @@ export default function Create({
                                     </Box>
                                 )}
                                 {otherErrors.length < Object.keys(errors).length && (
-                                    <Typography variant="body2">
-                                        Please fix the messages marked in red above.
-                                    </Typography>
+                                    <Typography variant="body2">{t('order.fix_above')}</Typography>
                                 )}
                             </Alert>
                         )}
@@ -782,9 +774,10 @@ export default function Create({
                                         fontWeight: reason ? 600 : 400,
                                     }}
                                 >
-                                    {reason ?? 'Estimated total · pay at the counter'}
+                                    {reason ?? t('order.estimate')}
                                 </Typography>
                                 <Typography
+                                    data-testid="order-total"
                                     sx={{ fontSize: 22, fontWeight: 700, lineHeight: 1.2, color: 'primary.dark' }}
                                 >
                                     {npr(total - (discount?.paisa ?? 0))}
@@ -806,7 +799,7 @@ export default function Create({
                                 }
                                 sx={{ flexShrink: 0, px: 2.5, py: 1.25, borderRadius: 3 }}
                             >
-                                {sending ? 'Sending…' : 'Send to shop'}
+                                {sending ? t('order.sending') : t('order.send')}
                             </Button>
                         </Stack>
                     </Container>
@@ -817,6 +810,8 @@ export default function Create({
 }
 
 function Section({ step, title, hint, children }: { step: number; title: string; hint?: string; children: ReactNode }) {
+    const { digits } = useT();
+
     return (
         <Box component="section">
             <Stack direction="row" spacing={1.25} alignItems="center">
@@ -834,7 +829,7 @@ function Section({ step, title, hint, children }: { step: number; title: string;
                         fontWeight: 700,
                     }}
                 >
-                    {step}
+                    {digits(String(step))}
                 </Box>
                 <Typography component="h2" variant="h6" sx={{ fontSize: 17, lineHeight: 1.3 }}>
                     {title}
@@ -853,7 +848,7 @@ function Section({ step, title, hint, children }: { step: number; title: string;
 function DefaultChip() {
     return (
         <Chip
-            label="Default"
+            label={t('order.default')}
             size="small"
             sx={{
                 height: 18,
@@ -947,7 +942,7 @@ function PhotoTile({ photo, onRemove, onRetry }: { photo: FileEntry; onRemove: (
                         size={24}
                         variant={photo.preparing ? 'indeterminate' : 'determinate'}
                         value={Math.max(5, photo.progress * 100)}
-                        aria-label={photo.preparing ? 'Preparing photo' : 'Uploading'}
+                        aria-label={photo.preparing ? t('order.preparing_photo') : t('order.uploading_short')}
                     />
                 </Overlay>
             )}
@@ -956,19 +951,19 @@ function PhotoTile({ photo, onRemove, onRetry }: { photo: FileEntry; onRemove: (
                     {photo.file ? (
                         <ButtonBase
                             onClick={onRetry}
-                            aria-label="Retry this photo"
+                            aria-label={t('order.retry_photo')}
                             sx={{ flexDirection: 'column', gap: 0.25, p: 1, borderRadius: 2 }}
                         >
                             <RefreshIcon fontSize="small" />
                             <Typography variant="caption" sx={{ lineHeight: 1, fontWeight: 600 }}>
-                                Retry
+                                {t('common.retry')}
                             </Typography>
                         </ButtonBase>
                     ) : (
                         <Stack alignItems="center" spacing={0.25}>
                             <ErrorOutlineIcon fontSize="small" />
                             <Typography variant="caption" sx={{ lineHeight: 1 }}>
-                                Can't use
+                                {t('order.cant_use')}
                             </Typography>
                         </Stack>
                     )}
@@ -977,7 +972,7 @@ function PhotoTile({ photo, onRemove, onRetry }: { photo: FileEntry; onRemove: (
             <IconButton
                 size="small"
                 onClick={onRemove}
-                aria-label="Remove photo"
+                aria-label={t('order.remove_photo')}
                 sx={{
                     position: 'absolute',
                     top: 4,
@@ -1027,7 +1022,7 @@ function FileStatus({ entry, copies, onRetry }: { entry: FileEntry; copies: numb
                 </Typography>
                 {entry.file && (
                     <Button size="small" startIcon={<RefreshIcon />} onClick={onRetry} sx={{ flexShrink: 0 }}>
-                        Retry
+                        {t('common.retry')}
                     </Button>
                 )}
             </Stack>
@@ -1038,7 +1033,7 @@ function FileStatus({ entry, copies, onRetry }: { entry: FileEntry; copies: numb
         return (
             <Box sx={{ pt: 0.5 }}>
                 <Typography variant="caption" color="text.secondary" component="p">
-                    {entry.preparing ? 'Preparing…' : `Uploading… ${percent}%`}
+                    {entry.preparing ? t('order.preparing') : t('order.uploading', { percent })}
                 </Typography>
                 <LinearProgress
                     variant={entry.preparing ? 'indeterminate' : 'determinate'}
@@ -1052,7 +1047,7 @@ function FileStatus({ entry, copies, onRetry }: { entry: FileEntry; copies: numb
         return (
             <Box sx={{ pt: 0.5 }}>
                 <Typography variant="caption" color="text.secondary" component="p">
-                    Converting to PDF…
+                    {t('order.converting')}
                 </Typography>
                 <LinearProgress sx={{ mt: 0.5, height: 4, borderRadius: 2 }} />
             </Box>
@@ -1064,10 +1059,10 @@ function FileStatus({ entry, copies, onRetry }: { entry: FileEntry; copies: numb
     return (
         <Typography variant="caption" color="text.secondary" component="p">
             {range.ok && range.selection.text !== ''
-                ? `${printed} of ${pages} pages`
-                : `${pages} page${pages === 1 ? '' : 's'}`}
-            {copies > 1 && ` × ${copies} copies`}
-            {entry.office && ' · converted to PDF'}
+                ? t('order.pages_of', { printed, total: pages })
+                : t('order.page_count', { count: pages })}
+            {copies > 1 && ` × ${t('order.copies_count', { count: copies })}`}
+            {entry.office && ` · ${t('order.converted')}`}
         </Typography>
     );
 }
@@ -1083,8 +1078,8 @@ function PageRangeField({ value, total, onChange }: { value: string; total: numb
         <TextField
             size="small"
             fullWidth
-            label="Pages to print"
-            placeholder={`All ${total} pages, or e.g. 1-${Math.min(5, total)}, ${total}`}
+            label={t('order.pages_to_print')}
+            placeholder={t('order.pages_placeholder', { total: String(total), first: `1-${Math.min(5, total)}` })}
             value={value}
             onChange={(e) => onChange(e.target.value)}
             onBlur={() => setTouched(true)}
@@ -1093,8 +1088,8 @@ function PageRangeField({ value, total, onChange }: { value: string; total: numb
                 showError && !range.ok
                     ? range.error
                     : range.ok && range.selection.text !== ''
-                      ? `Printing ${range.selection.pages} of ${total} pages: ${range.selection.text}`
-                      : 'Leave empty to print every page.'
+                      ? t('order.printing_pages', { pages: range.selection.pages, total, range: range.selection.text })
+                      : t('order.pages_empty')
             }
             sx={{ mt: 1.5 }}
             slotProps={{ htmlInput: { maxLength: 200, inputMode: 'text', autoComplete: 'off' } }}
@@ -1155,7 +1150,7 @@ function SettingsEditor({
                 {bindings.length > 1 && (
                     <TextField
                         select
-                        label="Binding"
+                        label={t('order.binding')}
                         value={settings.binding}
                         onChange={(e) => onChange({ binding: e.target.value as PrintSettings['binding'] })}
                         slotProps={{ select: { native: true } }}
@@ -1190,13 +1185,13 @@ function CopiesStepper({ value, onChange }: { value: number; onChange: (copies: 
             <IconButton
                 onClick={() => set(value - 1)}
                 disabled={value <= 1}
-                aria-label="One copy fewer"
+                aria-label={t('order.copy_fewer')}
                 sx={{ border: 1, borderColor: 'grey.300', width: 48, height: 48 }}
             >
                 <RemoveIcon />
             </IconButton>
             <TextField
-                label="Copies"
+                label={t('order.copies')}
                 value={shown}
                 onFocus={() => {
                     setDraft(String(value));
@@ -1225,7 +1220,7 @@ function CopiesStepper({ value, onChange }: { value: number; onChange: (copies: 
             <IconButton
                 onClick={() => set(value + 1)}
                 disabled={value >= maxCopies}
-                aria-label="One copy more"
+                aria-label={t('order.copy_more')}
                 sx={{ border: 1, borderColor: 'grey.300', width: 48, height: 48 }}
             >
                 <AddIcon />

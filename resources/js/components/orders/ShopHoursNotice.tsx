@@ -3,11 +3,13 @@ import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 
+import { useT } from '@/i18n';
 import { hoursSummary } from '@/lib/hours';
 import type { ShopHours } from '@/types';
 
 /** ShopHoursNotice says on the order page whether the shop is open now. */
 export default function ShopHoursNotice({ hours, ordering }: { hours?: ShopHours | null; ordering: boolean }) {
+    useT();
     const summary = hoursSummary(hours?.status, ordering);
     if (!summary) return null;
 

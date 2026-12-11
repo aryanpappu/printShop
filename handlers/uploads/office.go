@@ -85,7 +85,7 @@ func Show(r *web.Request) *web.Response {
 		}
 	}
 
-	return web.JSON(upload).WithHeader("Cache-Control", "no-store")
+	return web.JSON(localized(r, upload)).WithHeader("Cache-Control", "no-store")
 }
 
 // Preview sends the PDF a Word or PowerPoint upload was converted to, so the

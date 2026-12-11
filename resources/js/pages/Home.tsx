@@ -13,12 +13,14 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import type { AnchorHTMLAttributes, Ref } from 'react';
 
+import { useT } from '@/i18n';
+import type { TKey } from '@/i18n';
 import PublicLayout from '@/layouts/PublicLayout';
 
-const howItWorks = [
-    { icon: QrCode2Icon, label: 'Scan the QR' },
-    { icon: PhoneIphoneIcon, label: 'Upload & choose' },
-    { icon: PrintIcon, label: 'Collect & pay' },
+const howItWorks: { icon: typeof QrCode2Icon; label: TKey }[] = [
+    { icon: QrCode2Icon, label: 'home.step_scan' },
+    { icon: PhoneIphoneIcon, label: 'home.step_upload' },
+    { icon: PrintIcon, label: 'home.step_collect' },
 ];
 
 interface ListedShop {
@@ -28,9 +30,11 @@ interface ListedShop {
 }
 
 export default function Home({ shops, directory }: { shops: ListedShop[]; directory: boolean }) {
+    const { t, digits } = useT();
+
     return (
         <PublicLayout>
-            <Head title="Print from your phone" />
+            <Head title={t('home.title')} />
             <Box
                 component="section"
                 sx={{
@@ -61,19 +65,16 @@ export default function Home({ shops, directory }: { shops: ListedShop[]; direct
                     variant="overline"
                     sx={{ color: 'secondary.light', fontWeight: 600, letterSpacing: 1.2, lineHeight: 1.5 }}
                 >
-                    Skip the pen drive
+                    {t('home.kicker')}
                 </Typography>
                 <Typography
                     component="h1"
                     variant="h4"
                     sx={{ mt: 1, fontSize: { xs: 28, sm: 32 }, lineHeight: 1.2, position: 'relative' }}
                 >
-                    Send your files to the print shop from your phone.
+                    {t('home.headline')}
                 </Typography>
-                <Typography sx={{ mt: 1.5, opacity: 0.85, position: 'relative' }}>
-                    Scan the QR code at the counter, upload your PDFs or photos, pick the paper and colour, and collect
-                    your prints when they're ready. You pay at the counter.
-                </Typography>
+                <Typography sx={{ mt: 1.5, opacity: 0.85, position: 'relative' }}>{t('home.intro')}</Typography>
                 <Stack direction="row" spacing={1} sx={{ mt: 3, position: 'relative' }}>
                     {howItWorks.map(({ icon: Icon, label }, i) => (
                         <Box
@@ -90,7 +91,7 @@ export default function Home({ shops, directory }: { shops: ListedShop[]; direct
                         >
                             <Icon sx={{ color: 'secondary.light' }} />
                             <Typography variant="caption" component="p" sx={{ lineHeight: 1.3 }}>
-                                {i + 1}. {label}
+                                {digits(String(i + 1))}. {t(label)}
                             </Typography>
                         </Box>
                     ))}
@@ -100,11 +101,11 @@ export default function Home({ shops, directory }: { shops: ListedShop[]; direct
             {directory ? (
                 <>
                     <Typography component="h2" variant="h6" sx={{ mt: 4, mb: 1.5, fontSize: 18 }}>
-                        Shops on Chhapo
+                        {t('home.shops')}
                     </Typography>
                     {shops.length === 0 ? (
                         <Typography variant="body2" color="text.secondary">
-                            No shops yet.
+                            {t('home.no_shops')}
                         </Typography>
                     ) : (
                         <Stack component="ul" spacing={1.5} sx={{ listStyle: 'none', m: 0, p: 0 }}>
@@ -152,7 +153,7 @@ export default function Home({ shops, directory }: { shops: ListedShop[]; direct
                                                 sx={{ color: 'primary.main', flexShrink: 0 }}
                                             >
                                                 <Typography variant="body2" fontWeight={600}>
-                                                    Order
+                                                    {t('home.order')}
                                                 </Typography>
                                                 <ChevronRightIcon fontSize="small" />
                                             </Stack>
@@ -165,14 +166,14 @@ export default function Home({ shops, directory }: { shops: ListedShop[]; direct
                 </>
             ) : (
                 <Typography variant="body2" color="text.secondary" align="center" sx={{ mt: 4 }}>
-                    Scan the QR code at your print shop's counter to start an order.
+                    {t('home.scan_to_start')}
                 </Typography>
             )}
 
             <Typography variant="body2" color="text.secondary" align="center" sx={{ mt: 5 }}>
-                Run a shop?{' '}
+                {t('home.run_a_shop')}{' '}
                 <MuiLink component={RouterLink} href="/login" fontWeight={600}>
-                    Staff login
+                    {t('home.staff_login')}
                 </MuiLink>
             </Typography>
         </PublicLayout>

@@ -117,6 +117,8 @@ export interface Order {
     discount_percent?: number;
     /** Already taken off total_paisa. */
     discount_paisa?: number;
+    /** The language the order was placed in; its "ready" SMS uses it. */
+    locale?: 'en' | 'ne';
     /** When the customer tapped "I've paid" after scanning the shop's QR. */
     payment_claimed_at?: string | null;
     paid_at?: string | null;

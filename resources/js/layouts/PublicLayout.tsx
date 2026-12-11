@@ -6,9 +6,13 @@ import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
 import type { ReactNode } from 'react';
 
+import LanguageMenu from '@/components/LanguageMenu';
 import Logo from '@/components/Logo';
+import { useT } from '@/i18n';
 
 export default function PublicLayout({ children, title }: { children: ReactNode; title?: ReactNode }) {
+    useT();
+
     return (
         <Box sx={{ minHeight: '100vh', bgcolor: 'background.default' }}>
             <AppBar position="sticky" color="inherit" elevation={0} sx={{ borderBottom: 1, borderColor: 'divider' }}>
@@ -17,11 +21,14 @@ export default function PublicLayout({ children, title }: { children: ReactNode;
                         <Link href="/" style={{ textDecoration: 'none' }}>
                             <Logo />
                         </Link>
-                        {title && (
-                            <Typography variant="body2" color="text.secondary" noWrap>
-                                {title}
-                            </Typography>
-                        )}
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+                            {title && (
+                                <Typography variant="body2" color="text.secondary" noWrap>
+                                    {title}
+                                </Typography>
+                            )}
+                            <LanguageMenu />
+                        </Box>
                     </Toolbar>
                 </Container>
             </AppBar>

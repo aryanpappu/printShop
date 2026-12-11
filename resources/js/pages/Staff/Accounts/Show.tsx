@@ -23,11 +23,14 @@ import Typography from '@mui/material/Typography';
 import { useState } from 'react';
 import type { FormEvent, MouseEvent } from 'react';
 
+import { digits, t, useT } from '@/i18n';
+import type { TKey } from '@/i18n';
 import AccountDialog from '@/components/accounts/AccountDialog';
 import StaffLayout from '@/layouts/StaffLayout';
 import { parseRupees } from '@/lib/counter';
 import { shopDateTime } from '@/lib/dates';
 import { npr } from '@/lib/format';
+import { bsMonthName, nepaliDayLong } from '@/lib/nepaliDate';
 import type { Shop } from '@/types';
 import { paymentMethodLabels } from '@/types/payments';
 import type { CreditAccountRow, ManualPaymentMethod, NepaliDay, Statement, StatementLine } from '@/types/payments';
@@ -43,10 +46,10 @@ interface Props {
     months: string[];
 }
 
-const kindLabels: Record<StatementLine['kind'], string> = {
-    charge: 'Order',
-    payment: 'Payment',
-    reversal: 'Order taken off',
+const kindLabels: Record<StatementLine['kind'], TKey> = {
+    charge: 'receipt.order',
+    payment: 'common.payment',
+    reversal: 'accounts.reversal',
 };
 
 function signed(paisa: number) {
@@ -67,6 +70,7 @@ export default function AccountShow({
     pan_number: panNumber,
     months,
 }: Props) {
+    useT();
     const [editing, setEditing] = useState(false);
     const [amount, setAmount] = useState('');
     const [amountError, setAmountError] = useState('');
@@ -80,7 +84,7 @@ export default function AccountShow({
         event.preventDefault();
         const paisa = parseRupees(amount);
         if (paisa === null || paisa <= 0) {
-            setAmountError('Enter the amount in rupees, such as 1500.');
+            setAmountError(t('accounts.amount_error'));
             return;
         }
         setAmountError('');
@@ -94,7 +98,7 @@ export default function AccountShow({
         });
     };
 
-    const monthLabel = `${statement.month_name} ${statement.year}`;
+    const monthLabel = `${bsMonthName(statement.month) || statement.month_name} ${digits(String(statement.year))}`;
     const years = [statement.year - 1, statement.year, statement.year + 1];
 
     return (
@@ -113,7 +117,7 @@ export default function AccountShow({
                 className="no-print"
                 sx={{ mb: 2, color: 'text.secondary' }}
             >
-                All accounts
+                {t('accounts.all')}
             </Button>
 
             <Stack
@@ -130,13 +134,13 @@ export default function AccountShow({
                     </Typography>
                     {account.archived_at && (
                         <Typography variant="body2" color="warning.main">
-                            Closed: takes no new charges.
+                            {t('accounts.closed_note')}
                         </Typography>
                     )}
                 </Box>
                 <Box sx={{ textAlign: { sm: 'right' } }}>
                     <Typography variant="caption" color="text.secondary">
-                        Owes now
+                        {t('accounts.owes_now')}
                     </Typography>
                     <Typography
                         variant="h4"
@@ -145,7 +149,9 @@ export default function AccountShow({
                         {signed(account.balance_paisa)}
                     </Typography>
                     <Typography variant="caption" color="text.secondary">
-                        {account.credit_limit_paisa > 0 ? `Limit ${npr(account.credit_limit_paisa)}` : 'No limit'}
+                        {account.credit_limit_paisa > 0
+                            ? t('accounts.limit', { amount: npr(account.credit_limit_paisa) })
+                            : t('accounts.no_limit')}
                     </Typography>
                 </Box>
             </Stack>
@@ -158,11 +164,11 @@ export default function AccountShow({
 
             <Stack direction="row" spacing={1} className="no-print" sx={{ mb: 2 }} flexWrap="wrap" useFlexGap>
                 <Button variant="outlined" startIcon={<PrintIcon />} onClick={() => window.print()}>
-                    Print statement
+                    {t('accounts.print')}
                 </Button>
                 {canManage && (
                     <Button variant="text" startIcon={<EditIcon />} onClick={() => setEditing(true)}>
-                        Change account
+                        {t('accounts.change')}
                     </Button>
                 )}
             </Stack>
@@ -170,7 +176,7 @@ export default function AccountShow({
             <Card variant="outlined" className="no-print" sx={{ mb: 2 }}>
                 <CardContent>
                     <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700, mb: 1.5 }}>
-                        Record a payment
+                        {t('accounts.record_title')}
                     </Typography>
                     <Box
                         component="form"
@@ -184,7 +190,7 @@ export default function AccountShow({
                         }}
                     >
                         <TextField
-                            label="Amount"
+                            label={t('accounts.amount')}
                             size="small"
                             inputMode="decimal"
                             value={amount}
@@ -192,13 +198,15 @@ export default function AccountShow({
                             error={Boolean(amountError || payment.errors.amount_paisa)}
                             helperText={amountError || payment.errors.amount_paisa}
                             slotProps={{
-                                input: { startAdornment: <InputAdornment position="start">Rs</InputAdornment> },
+                                input: {
+                                    startAdornment: <InputAdornment position="start">{t('common.rs')}</InputAdornment>,
+                                },
                             }}
                         />
                         <TextField
                             select
                             size="small"
-                            label="Paid by"
+                            label={t('pay.paid_by')}
                             value={payment.data.method}
                             onChange={(e) => payment.setData('method', e.target.value as ManualPaymentMethod)}
                             error={Boolean(payment.errors.method)}
@@ -211,7 +219,7 @@ export default function AccountShow({
                             ))}
                         </TextField>
                         <TextField
-                            label="Note (optional)"
+                            label={t('hours.note')}
                             size="small"
                             value={payment.data.note}
                             onChange={(e) => payment.setData('note', e.target.value)}
@@ -220,7 +228,7 @@ export default function AccountShow({
                             slotProps={{ htmlInput: { maxLength: 255 } }}
                         />
                         <Button type="submit" variant="contained" disabled={payment.processing}>
-                            Record
+                            {t('accounts.record')}
                         </Button>
                     </Box>
                 </CardContent>
@@ -231,19 +239,23 @@ export default function AccountShow({
                     <Box sx={{ display: 'none', '@media print': { display: 'block', mb: 2 } }}>
                         <Typography sx={{ fontWeight: 700, fontSize: 18 }}>{shop.name}</Typography>
                         <Typography variant="body2">
-                            {[shop.address, shop.phone, panNumber && `PAN ${panNumber}`].filter(Boolean).join(' · ')}
+                            {[shop.address, shop.phone, panNumber && t('receipt.pan_no', { number: panNumber })]
+                                .filter(Boolean)
+                                .join(' · ')}
                         </Typography>
                         <Typography variant="body2" sx={{ mt: 1 }}>
-                            Statement for {account.name}
-                            {account.organisation ? `, ${account.organisation}` : ''}. Printed {printedAt.bs_long} (
-                            {printedAt.ad}).
+                            {t('accounts.printed', {
+                                name: account.organisation ? `${account.name}, ${account.organisation}` : account.name,
+                                bs: nepaliDayLong(printedAt),
+                                ad: digits(printedAt.ad),
+                            })}
                         </Typography>
                     </Box>
 
                     <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 2 }}>
                         <IconButton
                             className="no-print"
-                            aria-label="Previous month"
+                            aria-label={t('bs.picker.previous')}
                             onClick={() => goto(statement.previous_month)}
                             disabled={!statement.previous_month}
                         >
@@ -254,12 +266,12 @@ export default function AccountShow({
                                 {monthLabel}
                             </Typography>
                             <Typography variant="caption" color="text.secondary">
-                                {statement.from} to {statement.to} (AD)
+                                {t('accounts.range', { from: digits(statement.from), to: digits(statement.to) })}
                             </Typography>
                         </Box>
                         <IconButton
                             className="no-print"
-                            aria-label="Next month"
+                            aria-label={t('bs.picker.next')}
                             onClick={() => goto(statement.next_month)}
                             disabled={!statement.next_month}
                         >
@@ -271,66 +283,66 @@ export default function AccountShow({
                         <TextField
                             select
                             size="small"
-                            label="Month"
+                            label={t('accounts.month')}
                             value={statement.month}
                             onChange={(e) => goto(`${statement.year}-${String(e.target.value).padStart(2, '0')}`)}
                         >
                             {months.map((name, i) => (
                                 <MenuItem key={name} value={i + 1}>
-                                    {name}
+                                    {bsMonthName(i + 1) || name}
                                 </MenuItem>
                             ))}
                         </TextField>
                         <TextField
                             select
                             size="small"
-                            label="Year"
+                            label={t('accounts.year')}
                             value={statement.year}
                             onChange={(e) => goto(`${e.target.value}-${String(statement.month).padStart(2, '0')}`)}
                         >
                             {years.map((y) => (
                                 <MenuItem key={y} value={y}>
-                                    {y}
+                                    {digits(String(y))}
                                 </MenuItem>
                             ))}
                         </TextField>
                         {statement.current_month && (
                             <Button size="small" onClick={() => goto(statement.current_month)}>
-                                This month
+                                {t('accounts.this_month')}
                             </Button>
                         )}
                     </Stack>
 
                     <Box sx={{ overflowX: 'auto' }}>
-                        <Table size="small" aria-label={`Statement for ${monthLabel}`}>
+                        <Table size="small" aria-label={t('accounts.statement_for', { month: monthLabel })}>
                             <TableHead>
                                 <TableRow>
-                                    <TableCell>Date (BS)</TableCell>
-                                    <TableCell>Details</TableCell>
-                                    <TableCell align="right">Amount</TableCell>
-                                    <TableCell align="right">Balance</TableCell>
+                                    <TableCell>{t('receipt.date_bs')}</TableCell>
+                                    <TableCell>{t('account.details')}</TableCell>
+                                    <TableCell align="right">{t('accounts.amount')}</TableCell>
+                                    <TableCell align="right">{t('accounts.balance')}</TableCell>
                                 </TableRow>
                             </TableHead>
                             <TableBody>
                                 <TableRow>
-                                    <TableCell colSpan={3}>Opening balance</TableCell>
+                                    <TableCell colSpan={3}>{t('accounts.opening_balance')}</TableCell>
                                     <TableCell align="right">{signed(statement.opening_paisa)}</TableCell>
                                 </TableRow>
                                 {statement.lines.map((line) => (
                                     <TableRow key={line.id}>
                                         <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                                            {line.day.bs}
+                                            {digits(line.day.bs)}
                                             <Typography
                                                 variant="caption"
                                                 color="text.secondary"
                                                 component="div"
                                                 title={shopDateTime(line.created_at)}
                                             >
-                                                {line.day.ad}
+                                                {digits(line.day.ad)}
                                             </Typography>
                                         </TableCell>
                                         <TableCell>
-                                            {kindLabels[line.kind]}
+                                            {t(kindLabels[line.kind])}
                                             {line.order_code && (
                                                 <>
                                                     {' '}
@@ -355,7 +367,7 @@ export default function AccountShow({
                                 {statement.lines.length === 0 && (
                                     <TableRow>
                                         <TableCell colSpan={4} sx={{ color: 'text.secondary' }}>
-                                            Nothing charged or paid in {monthLabel}.
+                                            {t('accounts.nothing', { month: monthLabel })}
                                         </TableCell>
                                     </TableRow>
                                 )}
@@ -371,10 +383,10 @@ export default function AccountShow({
                             mt: 2,
                         }}
                     >
-                        <Figure label="Opening" value={signed(statement.opening_paisa)} />
-                        <Figure label="Charged" value={npr(statement.charges_paisa)} />
-                        <Figure label="Paid" value={npr(statement.payments_paisa)} />
-                        <Figure label="Closing" value={signed(statement.closing_paisa)} strong />
+                        <Figure label={t('accounts.opening')} value={signed(statement.opening_paisa)} />
+                        <Figure label={t('accounts.charged')} value={npr(statement.charges_paisa)} />
+                        <Figure label={t('common.paid')} value={npr(statement.payments_paisa)} />
+                        <Figure label={t('accounts.closing')} value={signed(statement.closing_paisa)} strong />
                     </Box>
                 </CardContent>
             </Card>

@@ -14,6 +14,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import type { FormEvent } from 'react';
 
+import { digits, latinDigits, t } from '@/i18n';
 import type { Discounts } from '@/types';
 
 /** Mirrors support/pricing's limits; the server checks them again. */
@@ -28,7 +29,8 @@ interface TierRow {
 }
 
 function wholeNumber(text: string): number | null {
-    return /^\s*\d{1,7}\s*$/.test(text) ? Number(text) : null;
+    const latin = latinDigits(text);
+    return /^\s*\d{1,7}\s*$/.test(latin) ? Number(latin) : null;
 }
 
 /**
@@ -39,45 +41,50 @@ function wholeNumber(text: string): number | null {
 export default function DiscountSettings({ discounts }: { discounts?: Discounts }) {
     const form = useForm({
         student_percent: String(discounts?.student_percent ?? 0),
-        tiers: (discounts?.tiers ?? []).map<TierRow>((t) => ({
-            min_pages: String(t.min_pages),
-            percent: String(t.percent),
+        tiers: (discounts?.tiers ?? []).map<TierRow>((tier) => ({
+            min_pages: String(tier.min_pages),
+            percent: String(tier.percent),
         })),
     });
 
     const problems: string[] = [];
     const student = wholeNumber(form.data.student_percent);
     if (student === null || student > MAX_PERCENT) {
-        problems.push(`The student discount must be a whole number from 0 to ${MAX_PERCENT}.`);
+        problems.push(t('discount.student_range', { max: MAX_PERCENT }));
     }
     const seen = new Set<number>();
     form.data.tiers.forEach((tier, i) => {
         const pages = wholeNumber(tier.min_pages);
         const percent = wholeNumber(tier.percent);
         if (pages === null || pages < MIN_PAGES || pages > MAX_PAGES) {
-            problems.push(`Tier ${i + 1}: pages must be from ${MIN_PAGES} to ${MAX_PAGES.toLocaleString()}.`);
+            problems.push(
+                t('discount.tier_pages', { n: i + 1, min: MIN_PAGES, max: digits(MAX_PAGES.toLocaleString()) }),
+            );
         } else if (seen.has(pages)) {
-            problems.push(`Tier ${i + 1}: another tier already starts at ${pages} pages.`);
+            problems.push(t('discount.tier_dup', { n: i + 1, pages }));
         } else {
             seen.add(pages);
         }
         if (percent === null || percent < 1 || percent > MAX_PERCENT) {
-            problems.push(`Tier ${i + 1}: the discount must be from 1 to ${MAX_PERCENT}%.`);
+            problems.push(t('discount.tier_percent', { n: i + 1, max: MAX_PERCENT }));
         }
     });
 
     const setTier = (index: number, change: Partial<TierRow>) =>
         form.setData(
             'tiers',
-            form.data.tiers.map((t, i) => (i === index ? { ...t, ...change } : t)),
+            form.data.tiers.map((tier, i) => (i === index ? { ...tier, ...change } : tier)),
         );
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
         if (problems.length > 0) return;
         form.transform((data) => ({
-            student_percent: Number(data.student_percent),
-            tiers: data.tiers.map((t) => ({ min_pages: Number(t.min_pages), percent: Number(t.percent) })),
+            student_percent: Number(latinDigits(data.student_percent)),
+            tiers: data.tiers.map((tier) => ({
+                min_pages: Number(latinDigits(tier.min_pages)),
+                percent: Number(latinDigits(tier.percent)),
+            })),
         }));
         form.put('/staff/settings/discounts', { preserveScroll: true });
     };
@@ -89,22 +96,20 @@ export default function DiscountSettings({ discounts }: { discounts?: Discounts 
             <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
                 <Box component="form" onSubmit={submit} noValidate>
                     <Typography variant="h6" component="h2">
-                        Discounts
+                        {t('discount.title')}
                     </Typography>
                     <Typography variant="body2" color="text.secondary">
-                        A percentage off the page prices. Binding, photo sheets and services are never discounted, and
-                        an order gets only the larger of the two discounts.
+                        {t('discount.lead')}
                     </Typography>
 
                     <Stack spacing={3} sx={{ mt: 2 }}>
                         <Box>
-                            <Typography variant="subtitle2">Student rate</Typography>
+                            <Typography variant="subtitle2">{t('discount.student_rate')}</Typography>
                             <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 1 }}>
-                                Customers tick &ldquo;I&apos;m a student&rdquo; when they order; staff see
-                                &ldquo;Student – check ID&rdquo; on the order. Set 0 to turn it off.
+                                {t('discount.student_hint')}
                             </Typography>
                             <TextField
-                                label="Student discount"
+                                label={t('discount.student_label')}
                                 value={form.data.student_percent}
                                 onChange={(e) => form.setData('student_percent', e.target.value)}
                                 error={Boolean(form.errors.student_percent)}
@@ -118,22 +123,22 @@ export default function DiscountSettings({ discounts }: { discounts?: Discounts 
                         </Box>
 
                         <Box>
-                            <Typography variant="subtitle2">Bulk tiers</Typography>
+                            <Typography variant="subtitle2">{t('discount.bulk_tiers')}</Typography>
                             <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 1 }}>
-                                By the pages printed in one order (pages × copies). The highest tier reached applies.
+                                {t('discount.bulk_hint')}
                             </Typography>
                             <Stack spacing={1.5}>
                                 {form.data.tiers.map((tier, i) => (
                                     <Stack key={i} direction="row" spacing={1.5} alignItems="center">
                                         <TextField
-                                            label="From pages"
+                                            label={t('discount.from_pages')}
                                             value={tier.min_pages}
                                             onChange={(e) => setTier(i, { min_pages: e.target.value })}
                                             sx={{ flex: 1, maxWidth: 200 }}
                                             slotProps={{ htmlInput: { inputMode: 'numeric' } }}
                                         />
                                         <TextField
-                                            label="Discount"
+                                            label={t('discount.label')}
                                             value={tier.percent}
                                             onChange={(e) => setTier(i, { percent: e.target.value })}
                                             sx={{ flex: 1, maxWidth: 160 }}
@@ -145,7 +150,7 @@ export default function DiscountSettings({ discounts }: { discounts?: Discounts 
                                             }}
                                         />
                                         <IconButton
-                                            aria-label={`Remove tier ${i + 1}`}
+                                            aria-label={t('discount.remove_tier', { n: i + 1 })}
                                             onClick={() =>
                                                 form.setData(
                                                     'tiers',
@@ -168,7 +173,7 @@ export default function DiscountSettings({ discounts }: { discounts?: Discounts 
                                                 ])
                                             }
                                         >
-                                            Add a tier
+                                            {t('discount.add_tier')}
                                         </Button>
                                     </Box>
                                 )}
@@ -192,7 +197,7 @@ export default function DiscountSettings({ discounts }: { discounts?: Discounts 
                                 startIcon={<SaveIcon />}
                                 disabled={form.processing || problems.length > 0}
                             >
-                                {form.processing ? 'Saving…' : 'Save discounts'}
+                                {form.processing ? t('common.saving') : t('discount.save')}
                             </Button>
                         </Box>
                     </Stack>

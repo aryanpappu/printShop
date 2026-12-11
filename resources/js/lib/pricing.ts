@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import type { Binding, ColorMode, DiscountKind, Discounts, PaperSize, Prices, PrintSettings, Sides } from '@/types';
 
 // Mirrors support/pricing on the server. The server always recalculates the
@@ -132,7 +133,7 @@ export function orderDiscount(
 }
 
 export function discountLabel(kind: DiscountKind, percent: number) {
-    return kind === 'student' ? `Student discount (${percent}%)` : `Bulk discount (${percent}%)`;
+    return t(kind === 'student' ? 'discount.student' : 'discount.bulk', { percent });
 }
 
 // Passport-size photos mirror support/pricing/pp_photos.go: shops price

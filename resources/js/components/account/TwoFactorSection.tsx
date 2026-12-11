@@ -15,6 +15,8 @@ import { QRCodeSVG } from 'qrcode.react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 
+import { latinDigits, t } from '@/i18n';
+
 export interface TwoFactorState {
     enabled: boolean;
     pending: { secret: string; uri: string } | null;
@@ -74,13 +76,12 @@ export default function TwoFactorSection({ state }: { state: TwoFactorState }) {
                 <Stack direction="row" spacing={1} alignItems="center">
                     <PhonelinkLockIcon color="primary" />
                     <Typography variant="h6" component="h2">
-                        Two-step sign-in
+                        {t('twofactor.title')}
                     </Typography>
-                    {state.enabled && <Chip size="small" color="success" label="On" />}
+                    {state.enabled && <Chip size="small" color="success" label={t('twofactor.on')} />}
                 </Stack>
                 <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 2 }}>
-                    After your password, sign-in asks for a code from an authenticator app on your phone (such as Google
-                    Authenticator or Microsoft Authenticator), so a stolen password alone can&apos;t get in.
+                    {t('twofactor.lead')}
                 </Typography>
 
                 {state.recovery_codes && state.recovery_codes.length > 0 && (
@@ -88,19 +89,19 @@ export default function TwoFactorSection({ state }: { state: TwoFactorState }) {
                 )}
 
                 {state.demo_locked ? (
-                    <Alert severity="info">Demo logins can&apos;t turn on two-step sign-in.</Alert>
+                    <Alert severity="info">{t('twofactor.demo')}</Alert>
                 ) : state.enabled ? (
                     <Stack spacing={2}>
                         <Typography variant="body2">
-                            {state.codes_left} recovery code{state.codes_left === 1 ? '' : 's'} left.
+                            {t('twofactor.codes_left', { count: state.codes_left })}
                         </Typography>
                         {action === null && (
                             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
                                 <Button variant="outlined" onClick={() => setAction('codes')}>
-                                    Make new recovery codes
+                                    {t('twofactor.new_codes')}
                                 </Button>
                                 <Button variant="outlined" color="error" onClick={() => setAction('disable')}>
-                                    Turn off
+                                    {t('twofactor.turn_off')}
                                 </Button>
                             </Stack>
                         )}
@@ -109,8 +110,8 @@ export default function TwoFactorSection({ state }: { state: TwoFactorState }) {
                                 form={codes}
                                 onSubmit={newCodes}
                                 onCancel={() => setAction(null)}
-                                label="Make new codes"
-                                hint="Your old recovery codes stop working."
+                                label={t('twofactor.make_codes')}
+                                hint={t('twofactor.old_codes')}
                             />
                         )}
                         {action === 'disable' && (
@@ -118,16 +119,14 @@ export default function TwoFactorSection({ state }: { state: TwoFactorState }) {
                                 form={disable}
                                 onSubmit={turnOff}
                                 onCancel={() => setAction(null)}
-                                label="Turn off two-step sign-in"
+                                label={t('twofactor.turn_off_full')}
                                 danger
                             />
                         )}
                     </Stack>
                 ) : state.pending ? (
                     <Stack component="form" spacing={2} onSubmit={confirmSetup} noValidate>
-                        <Typography variant="body2">
-                            1. Scan this with your authenticator app, or type the key into it.
-                        </Typography>
+                        <Typography variant="body2">{t('twofactor.step1')}</Typography>
                         <Box
                             sx={{
                                 width: 'fit-content',
@@ -143,11 +142,11 @@ export default function TwoFactorSection({ state }: { state: TwoFactorState }) {
                         <Typography variant="body2" sx={{ fontFamily: 'monospace', wordBreak: 'break-all' }}>
                             {grouped(state.pending.secret)}
                         </Typography>
-                        <Typography variant="body2">2. Type the 6-digit code the app shows.</Typography>
+                        <Typography variant="body2">{t('twofactor.step2')}</Typography>
                         <TextField
-                            label="Code"
+                            label={t('twofactor.code')}
                             value={confirm.data.code}
-                            onChange={(e) => confirm.setData('code', e.target.value.replace(/[^\d]/g, ''))}
+                            onChange={(e) => confirm.setData('code', latinDigits(e.target.value).replace(/[^\d]/g, ''))}
                             error={Boolean(confirm.errors.code)}
                             helperText={confirm.errors.code}
                             autoComplete="one-time-code"
@@ -160,14 +159,14 @@ export default function TwoFactorSection({ state }: { state: TwoFactorState }) {
                                 variant="contained"
                                 disabled={confirm.processing || confirm.data.code.length !== 6}
                             >
-                                Turn on
+                                {t('twofactor.turn_on')}
                             </Button>
                         </Box>
                     </Stack>
                 ) : (
                     <Stack component="form" spacing={2} onSubmit={startSetup} noValidate>
                         <TextField
-                            label="Current password"
+                            label={t('account.current_password')}
                             type="password"
                             autoComplete="current-password"
                             value={start.data.current_password}
@@ -178,7 +177,7 @@ export default function TwoFactorSection({ state }: { state: TwoFactorState }) {
                         />
                         <Box>
                             <Button type="submit" variant="contained" disabled={start.processing}>
-                                Set up two-step sign-in
+                                {t('twofactor.set_up')}
                             </Button>
                         </Box>
                     </Stack>
@@ -206,7 +205,7 @@ function PasswordStep({
     return (
         <Stack component="form" spacing={1.5} onSubmit={onSubmit} noValidate>
             <TextField
-                label="Current password"
+                label={t('account.current_password')}
                 type="password"
                 autoComplete="current-password"
                 value={form.data.current_password}
@@ -225,7 +224,7 @@ function PasswordStep({
                 >
                     {label}
                 </Button>
-                <Button onClick={onCancel}>Cancel</Button>
+                <Button onClick={onCancel}>{t('common.cancel')}</Button>
             </Stack>
         </Stack>
     );
@@ -236,11 +235,8 @@ function RecoveryCodes({ codes }: { codes: string[] }) {
 
     return (
         <Alert severity="warning" sx={{ mb: 2 }}>
-            <AlertTitle>Save your recovery codes now</AlertTitle>
-            <Typography variant="body2">
-                Each code signs you in once if you lose your phone. They won&apos;t be shown again: write them down or
-                keep them somewhere safe.
-            </Typography>
+            <AlertTitle>{t('twofactor.save_codes')}</AlertTitle>
+            <Typography variant="body2">{t('twofactor.codes_hint')}</Typography>
             <Box
                 component="ul"
                 sx={{
@@ -266,7 +262,7 @@ function RecoveryCodes({ codes }: { codes: string[] }) {
                     void navigator.clipboard?.writeText(codes.join('\n')).then(() => setCopied(true));
                 }}
             >
-                {copied ? 'Copied' : 'Copy codes'}
+                {copied ? t('twofactor.copied') : t('twofactor.copy')}
             </Button>
         </Alert>
     );

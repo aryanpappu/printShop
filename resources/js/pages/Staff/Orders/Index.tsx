@@ -22,6 +22,7 @@ import Typography from '@mui/material/Typography';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, MouseEvent } from 'react';
 
+import { t, useT } from '@/i18n';
 import StatusPill from '@/components/StatusPill';
 import StaffLayout from '@/layouts/StaffLayout';
 import { FOCUS_SEARCH_KEY } from '@/lib/counter';
@@ -56,6 +57,7 @@ function query(filters: Filters, page?: number): Record<string, string> {
 }
 
 export default function OrdersIndex({ shop, orders, filters }: Props) {
+    useT();
     const [form, setForm] = useState<Filters>(filters);
     const search = useRef<HTMLInputElement>(null);
 
@@ -82,18 +84,18 @@ export default function OrdersIndex({ shop, orders, filters }: Props) {
 
     return (
         <StaffLayout shopName={shop.name}>
-            <Head title="Orders" />
+            <Head title={t('nav.orders')} />
 
             <Box sx={{ mb: 2.5 }}>
                 <Typography variant="h5" component="h1">
-                    Orders
+                    {t('nav.orders')}
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
                     {orders.total === 0
                         ? filtered
-                            ? 'No orders match.'
-                            : 'No orders yet.'
-                        : `Showing ${orders.from}–${orders.to} of ${orders.total} order${orders.total === 1 ? '' : 's'}`}
+                            ? t('orders.none_match')
+                            : t('orders.none_yet')
+                        : t('orders.showing', { from: orders.from ?? 0, to: orders.to ?? 0, count: orders.total })}
                 </Typography>
             </Box>
 
@@ -110,8 +112,8 @@ export default function OrdersIndex({ shop, orders, filters }: Props) {
                         }}
                     >
                         <TextField
-                            label="Search"
-                            placeholder="Code, name or phone"
+                            label={t('common.search')}
+                            placeholder={t('orders.search_hint')}
                             inputRef={search}
                             size="small"
                             value={form.q}
@@ -128,7 +130,7 @@ export default function OrdersIndex({ shop, orders, filters }: Props) {
                         />
                         <TextField
                             select
-                            label="Status"
+                            label={t('common.status')}
                             size="small"
                             value={form.status}
                             onChange={(e) => {
@@ -137,7 +139,7 @@ export default function OrdersIndex({ shop, orders, filters }: Props) {
                                 visit(next);
                             }}
                         >
-                            <MenuItem value="">Any status</MenuItem>
+                            <MenuItem value="">{t('orders.any_status')}</MenuItem>
                             {statuses.map((status) => (
                                 <MenuItem key={status} value={status}>
                                     {statusLabels[status]}
@@ -145,7 +147,7 @@ export default function OrdersIndex({ shop, orders, filters }: Props) {
                             ))}
                         </TextField>
                         <TextField
-                            label="Placed from"
+                            label={t('orders.placed_from')}
                             type="date"
                             size="small"
                             value={form.from}
@@ -153,7 +155,7 @@ export default function OrdersIndex({ shop, orders, filters }: Props) {
                             slotProps={{ inputLabel: { shrink: true } }}
                         />
                         <TextField
-                            label="Placed to"
+                            label={t('orders.placed_to')}
                             type="date"
                             size="small"
                             value={form.to}
@@ -162,11 +164,11 @@ export default function OrdersIndex({ shop, orders, filters }: Props) {
                         />
                         <Stack direction="row" spacing={1}>
                             <Button type="submit" variant="contained">
-                                Search
+                                {t('common.search')}
                             </Button>
                             {filtered && (
                                 <Button color="inherit" onClick={() => visit({ q: '', status: '', from: '', to: '' })}>
-                                    Clear
+                                    {t('common.clear')}
                                 </Button>
                             )}
                         </Stack>
@@ -179,13 +181,13 @@ export default function OrdersIndex({ shop, orders, filters }: Props) {
                     <Table size="small" sx={{ minWidth: 720 }}>
                         <TableHead>
                             <TableRow>
-                                <TableCell>Code</TableCell>
-                                <TableCell>Customer</TableCell>
-                                <TableCell>Phone</TableCell>
-                                <TableCell>Placed</TableCell>
-                                <TableCell>Status</TableCell>
-                                <TableCell align="right">Total</TableCell>
-                                <TableCell align="right">Payment</TableCell>
+                                <TableCell>{t('common.code')}</TableCell>
+                                <TableCell>{t('common.customer')}</TableCell>
+                                <TableCell>{t('common.phone')}</TableCell>
+                                <TableCell>{t('orders.placed')}</TableCell>
+                                <TableCell>{t('common.status')}</TableCell>
+                                <TableCell align="right">{t('common.total')}</TableCell>
+                                <TableCell align="right">{t('common.payment')}</TableCell>
                             </TableRow>
                         </TableHead>
                         <TableBody>
@@ -209,7 +211,12 @@ export default function OrdersIndex({ shop, orders, filters }: Props) {
                                             {order.code}
                                         </MuiLink>
                                         {order.source === 'counter' && (
-                                            <Chip size="small" label="Counter" variant="outlined" sx={{ ml: 1 }} />
+                                            <Chip
+                                                size="small"
+                                                label={t('common.counter')}
+                                                variant="outlined"
+                                                sx={{ ml: 1 }}
+                                            />
                                         )}
                                     </TableCell>
                                     <TableCell>{order.customer_name}</TableCell>
@@ -230,7 +237,7 @@ export default function OrdersIndex({ shop, orders, filters }: Props) {
                                             color: order.payment_status === 'PAID' ? 'success.main' : 'error.main',
                                         }}
                                     >
-                                        {order.payment_status === 'PAID' ? 'Paid' : 'Unpaid'}
+                                        {order.payment_status === 'PAID' ? t('common.paid') : t('common.unpaid')}
                                     </TableCell>
                                 </TableRow>
                             ))}

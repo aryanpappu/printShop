@@ -27,6 +27,7 @@ import Typography from '@mui/material/Typography';
 import { Fragment, useState } from 'react';
 import type { FormEvent } from 'react';
 
+import { t, useT } from '@/i18n';
 import StaffLayout from '@/layouts/StaffLayout';
 import { parseRupees, perUnit, rupeesInput, unitLabels } from '@/lib/counter';
 import type { Service, ServiceUnit, Shop } from '@/types';
@@ -46,6 +47,7 @@ interface Draft {
 }
 
 export default function Services({ shop, services, units }: Props) {
+    useT();
     const [editing, setEditing] = useState<Service | 'new' | null>(null);
     const [deleting, setDeleting] = useState<Service | null>(null);
     const [price, setPrice] = useState('');
@@ -77,7 +79,7 @@ export default function Services({ shop, services, units }: Props) {
         event.preventDefault();
         const paisa = parseRupees(price);
         if (paisa === null) {
-            setPriceError('Enter the price in rupees, such as 30 or 12.50.');
+            setPriceError(t('services.price_error'));
             return;
         }
         setPriceError(null);
@@ -109,7 +111,7 @@ export default function Services({ shop, services, units }: Props) {
 
     return (
         <StaffLayout shopName={shop.name}>
-            <Head title="Services" />
+            <Head title={t('order_show.services')} />
 
             <Stack
                 direction={{ xs: 'column', sm: 'row' }}
@@ -118,22 +120,21 @@ export default function Services({ shop, services, units }: Props) {
             >
                 <Box>
                     <Typography variant="h5" component="h1">
-                        Services
+                        {t('order_show.services')}
                     </Typography>
                     <Typography variant="body2" color="text.secondary">
-                        Jobs you do besides printing a customer's file, such as photocopies, lamination or form filling.
-                        Staff pick them when they take a counter order.
+                        {t('services.lead')}
                     </Typography>
                 </Box>
                 <Button variant="contained" startIcon={<AddIcon />} onClick={() => open('new')} sx={{ flexShrink: 0 }}>
-                    Add service
+                    {t('services.add')}
                 </Button>
             </Stack>
 
             <Card>
                 {services.length === 0 ? (
                     <Typography variant="body2" color="text.secondary" sx={{ p: 3, textAlign: 'center' }}>
-                        No services yet. Add the jobs you charge for at the counter.
+                        {t('services.none')}
                     </Typography>
                 ) : (
                     <List disablePadding>
@@ -144,25 +145,29 @@ export default function Services({ shop, services, units }: Props) {
                                     sx={{ py: 1.25, gap: 1, opacity: service.active ? 1 : 0.6 }}
                                     secondaryAction={
                                         <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-                                            <Tooltip title={service.active ? 'Offered' : 'Switched off'}>
+                                            <Tooltip
+                                                title={service.active ? t('services.offered') : t('services.off_tip')}
+                                            >
                                                 <Switch
                                                     checked={service.active}
                                                     onChange={() => toggle(service)}
                                                     slotProps={{
                                                         input: {
-                                                            'aria-label': `${service.name} is offered`,
+                                                            'aria-label': t('services.is_offered', {
+                                                                name: service.name,
+                                                            }),
                                                         },
                                                     }}
                                                 />
                                             </Tooltip>
                                             <IconButton
-                                                aria-label={`Edit ${service.name}`}
+                                                aria-label={t('common.edit_named', { name: service.name })}
                                                 onClick={() => open(service)}
                                             >
                                                 <EditIcon />
                                             </IconButton>
                                             <IconButton
-                                                aria-label={`Delete ${service.name}`}
+                                                aria-label={t('common.delete_named', { name: service.name })}
                                                 onClick={() => setDeleting(service)}
                                                 sx={{ display: { xs: 'none', sm: 'inline-flex' } }}
                                             >
@@ -178,7 +183,7 @@ export default function Services({ shop, services, units }: Props) {
                                                 <Typography variant="body1" sx={{ fontWeight: 600 }}>
                                                     {service.name}
                                                 </Typography>
-                                                {!service.active && <Chip size="small" label="Off" />}
+                                                {!service.active && <Chip size="small" label={t('services.off')} />}
                                             </Stack>
                                         }
                                         secondary={perUnit(service.price_paisa, service.unit)}
@@ -198,12 +203,14 @@ export default function Services({ shop, services, units }: Props) {
                 maxWidth="xs"
             >
                 <Box component="form" onSubmit={save} noValidate>
-                    <DialogTitle id="service-title">{editing === 'new' ? 'Add a service' : 'Edit service'}</DialogTitle>
+                    <DialogTitle id="service-title">
+                        {editing === 'new' ? t('services.add_title') : t('services.edit_title')}
+                    </DialogTitle>
                     <DialogContent>
                         <Stack spacing={2} sx={{ pt: 1 }}>
                             <TextField
-                                label="Name"
-                                placeholder="Lamination A4"
+                                label={t('common.name')}
+                                placeholder={t('services.name_hint')}
                                 value={form.data.name}
                                 onChange={(e) => form.setData('name', e.target.value)}
                                 error={Boolean(form.errors.name)}
@@ -214,20 +221,24 @@ export default function Services({ shop, services, units }: Props) {
                             />
                             <Stack direction="row" spacing={1.5}>
                                 <TextField
-                                    label="Price"
+                                    label={t('services.price')}
                                     value={price}
                                     onChange={(e) => setPrice(e.target.value)}
                                     error={Boolean(priceError ?? form.errors.price_paisa)}
                                     helperText={priceError ?? form.errors.price_paisa}
                                     slotProps={{
-                                        input: { startAdornment: <InputAdornment position="start">Rs</InputAdornment> },
+                                        input: {
+                                            startAdornment: (
+                                                <InputAdornment position="start">{t('common.rs')}</InputAdornment>
+                                            ),
+                                        },
                                         htmlInput: { inputMode: 'decimal' },
                                     }}
                                     required
                                 />
                                 <TextField
                                     select
-                                    label="Per"
+                                    label={t('services.per')}
                                     value={form.data.unit}
                                     onChange={(e) => form.setData('unit', e.target.value as ServiceUnit)}
                                     error={Boolean(form.errors.unit)}
@@ -242,14 +253,14 @@ export default function Services({ shop, services, units }: Props) {
                                 </TextField>
                             </Stack>
                             <TextField
-                                label="Position in the list"
+                                label={t('services.position')}
                                 type="number"
                                 value={form.data.sort_order}
                                 onChange={(e) =>
                                     form.setData('sort_order', Math.max(0, Math.trunc(Number(e.target.value) || 0)))
                                 }
                                 error={Boolean(form.errors.sort_order)}
-                                helperText={form.errors.sort_order ?? 'Lower numbers come first on the counter form.'}
+                                helperText={form.errors.sort_order ?? t('services.position_hint')}
                                 slotProps={{ htmlInput: { min: 0, max: 100000, step: 10 } }}
                             />
                             <FormControlLabel
@@ -259,7 +270,7 @@ export default function Services({ shop, services, units }: Props) {
                                         onChange={(e) => form.setData('active', e.target.checked)}
                                     />
                                 }
-                                label="Offered at the counter"
+                                label={t('services.offered_counter')}
                             />
                         </Stack>
                     </DialogContent>
@@ -273,17 +284,17 @@ export default function Services({ shop, services, units }: Props) {
                                     setEditing(null);
                                 }}
                             >
-                                Delete
+                                {t('common.delete')}
                             </Button>
                         ) : (
                             <span />
                         )}
                         <Stack direction="row" spacing={1}>
                             <Button color="inherit" onClick={() => setEditing(null)}>
-                                Cancel
+                                {t('common.cancel')}
                             </Button>
                             <Button type="submit" variant="contained" disabled={form.processing}>
-                                Save
+                                {t('common.save')}
                             </Button>
                         </Stack>
                     </DialogActions>
@@ -291,19 +302,16 @@ export default function Services({ shop, services, units }: Props) {
             </Dialog>
 
             <Dialog open={deleting !== null} onClose={() => setDeleting(null)} fullWidth maxWidth="xs">
-                <DialogTitle>Delete {deleting?.name}?</DialogTitle>
+                <DialogTitle>{t('common.delete_confirm', { name: deleting?.name ?? '' })}</DialogTitle>
                 <DialogContent>
-                    <DialogContentText>
-                        It won't be offered on new counter orders. Orders that already have it keep its name and price.
-                        To stop offering it for a while, switch it off instead.
-                    </DialogContentText>
+                    <DialogContentText>{t('services.delete_body')}</DialogContentText>
                 </DialogContent>
                 <DialogActions sx={{ px: 3, pb: 2 }}>
                     <Button color="inherit" onClick={() => setDeleting(null)} autoFocus>
-                        Keep it
+                        {t('common.keep_it')}
                     </Button>
                     <Button variant="contained" color="error" onClick={remove}>
-                        Delete
+                        {t('common.delete')}
                     </Button>
                 </DialogActions>
             </Dialog>

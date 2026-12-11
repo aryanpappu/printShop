@@ -22,24 +22,25 @@ import Typography from '@mui/material/Typography';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 
+import { t, useT } from '@/i18n';
 import StaffLayout from '@/layouts/StaffLayout';
 import { parseRupees } from '@/lib/counter';
 import { dayLabel } from '@/lib/dates';
-import { npr } from '@/lib/format';
+import { npr, translatedLabels } from '@/lib/format';
 import type { Shop } from '@/types';
 import type { Paginator } from '@/types/reports';
 
 type ExpenseCategory = 'paper' | 'toner' | 'electricity' | 'rent' | 'salary' | 'repairs' | 'other';
 
-const expenseLabels: Record<ExpenseCategory, string> = {
-    paper: 'Paper',
-    toner: 'Toner & ink',
-    electricity: 'Electricity',
-    rent: 'Rent',
-    salary: 'Salary',
-    repairs: 'Repairs',
-    other: 'Other',
-};
+const expenseLabels = translatedLabels<ExpenseCategory>({
+    paper: 'expense.paper',
+    toner: 'expense.toner',
+    electricity: 'expense.electricity',
+    rent: 'expense.rent',
+    salary: 'expense.salary',
+    repairs: 'expense.repairs',
+    other: 'expense.other',
+});
 
 interface Expense {
     id: number;
@@ -67,6 +68,7 @@ interface Props {
 }
 
 export default function Expenses({ shop, expenses, totals, total_paisa, from, to, today, categories }: Props) {
+    useT();
     const [range, setRange] = useState({ from, to });
     useEffect(() => setRange({ from, to }), [from, to]);
 
@@ -101,7 +103,10 @@ export default function Expenses({ shop, expenses, totals, total_paisa, from, to
     const remove = (expense: Expense) => {
         if (
             !window.confirm(
-                `Delete this ${expenseLabels[expense.category].toLowerCase()} expense of ${npr(expense.amount_paisa)}?`,
+                t('expense.delete_confirm', {
+                    category: expenseLabels[expense.category].toLowerCase(),
+                    amount: npr(expense.amount_paisa),
+                }),
             )
         ) {
             return;
@@ -111,14 +116,14 @@ export default function Expenses({ shop, expenses, totals, total_paisa, from, to
 
     return (
         <StaffLayout shopName={shop.name}>
-            <Head title="Expenses" />
+            <Head title={t('nav.expenses')} />
 
             <Box sx={{ mb: 2.5 }}>
                 <Typography variant="h5" component="h1">
-                    Expenses
+                    {t('nav.expenses')}
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                    What the shop spends. Reports take these off what you collected to show profit.
+                    {t('expense.lead')}
                 </Typography>
             </Box>
 
@@ -133,12 +138,12 @@ export default function Expenses({ shop, expenses, totals, total_paisa, from, to
                 <Card component="section">
                     <CardContent>
                         <Typography variant="h6" component="h2" sx={{ mb: 2 }}>
-                            Add an expense
+                            {t('expense.add_title')}
                         </Typography>
                         <Stack component="form" spacing={2} onSubmit={submit} noValidate>
                             <TextField
                                 type="date"
-                                label="Date"
+                                label={t('expense.date')}
                                 value={form.data.spent_on}
                                 onChange={(e) => form.setData('spent_on', e.target.value)}
                                 error={Boolean(form.errors.spent_on)}
@@ -148,7 +153,7 @@ export default function Expenses({ shop, expenses, totals, total_paisa, from, to
                             />
                             <TextField
                                 select
-                                label="Category"
+                                label={t('expense.category')}
                                 value={form.data.category}
                                 onChange={(e) => form.setData('category', e.target.value as ExpenseCategory)}
                                 error={Boolean(form.errors.category)}
@@ -161,26 +166,27 @@ export default function Expenses({ shop, expenses, totals, total_paisa, from, to
                                 ))}
                             </TextField>
                             <TextField
-                                label="Amount"
+                                label={t('accounts.amount')}
                                 value={form.data.amount}
                                 onChange={(e) => form.setData('amount', e.target.value)}
                                 error={amountInvalid || Boolean(amountError)}
-                                helperText={
-                                    amountError ??
-                                    (amountInvalid ? 'Enter an amount such as 1500 or 99.50.' : undefined)
-                                }
+                                helperText={amountError ?? (amountInvalid ? t('expense.amount_error') : undefined)}
                                 required
                                 slotProps={{
-                                    input: { startAdornment: <InputAdornment position="start">Rs</InputAdornment> },
+                                    input: {
+                                        startAdornment: (
+                                            <InputAdornment position="start">{t('common.rs')}</InputAdornment>
+                                        ),
+                                    },
                                     htmlInput: { inputMode: 'decimal', autoComplete: 'off' },
                                 }}
                             />
                             <TextField
-                                label="Note (optional)"
+                                label={t('hours.note')}
                                 value={form.data.note}
                                 onChange={(e) => form.setData('note', e.target.value)}
                                 error={Boolean(form.errors.note)}
-                                helperText={form.errors.note ?? 'Such as "10 reams A4" or "Canon toner"'}
+                                helperText={form.errors.note ?? t('expense.note_hint')}
                                 slotProps={{ htmlInput: { maxLength: 255 } }}
                             />
                             <Box>
@@ -190,7 +196,7 @@ export default function Expenses({ shop, expenses, totals, total_paisa, from, to
                                     startIcon={<AddIcon />}
                                     disabled={form.processing || amount === null || amount <= 0}
                                 >
-                                    {form.processing ? 'Saving…' : 'Add expense'}
+                                    {form.processing ? t('common.saving') : t('expense.add')}
                                 </Button>
                             </Box>
                         </Stack>
@@ -213,7 +219,7 @@ export default function Expenses({ shop, expenses, totals, total_paisa, from, to
                                 <TextField
                                     type="date"
                                     size="small"
-                                    label="From"
+                                    label={t('reports.from')}
                                     value={range.from}
                                     onChange={(e) => setRange({ ...range, from: e.target.value })}
                                     slotProps={{ inputLabel: { shrink: true } }}
@@ -221,30 +227,33 @@ export default function Expenses({ shop, expenses, totals, total_paisa, from, to
                                 <TextField
                                     type="date"
                                     size="small"
-                                    label="To"
+                                    label={t('reports.to')}
                                     value={range.to}
                                     onChange={(e) => setRange({ ...range, to: e.target.value })}
                                     slotProps={{ inputLabel: { shrink: true } }}
                                 />
                                 <Button type="submit" variant="outlined">
-                                    Show
+                                    {t('reports.show')}
                                 </Button>
                             </Stack>
                             <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
-                                {from === to ? dayLabel(from) : `${dayLabel(from)} to ${dayLabel(to)}`}:{' '}
+                                {from === to
+                                    ? dayLabel(from)
+                                    : t('reports.range', { from: dayLabel(from), to: dayLabel(to) })}
+                                :{' '}
                                 <Box component="strong" sx={{ color: 'text.primary' }}>
                                     {npr(total_paisa)}
                                 </Box>
                             </Typography>
                             {totals.length > 0 && (
                                 <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', gap: 1, mt: 1 }}>
-                                    {totals.map((t) => (
+                                    {totals.map((total) => (
                                         <Typography
-                                            key={t.category}
+                                            key={total.category}
                                             variant="caption"
                                             sx={{ bgcolor: 'action.hover', borderRadius: 1, px: 1, py: 0.5 }}
                                         >
-                                            {expenseLabels[t.category]}: {npr(t.amount_paisa)}
+                                            {expenseLabels[total.category]}: {npr(total.amount_paisa)}
                                         </Typography>
                                     ))}
                                 </Stack>
@@ -254,17 +263,17 @@ export default function Expenses({ shop, expenses, totals, total_paisa, from, to
 
                     {expenses.data.length === 0 ? (
                         <Typography variant="body2" color="text.disabled">
-                            No expenses in these days.
+                            {t('expense.none')}
                         </Typography>
                     ) : (
                         <TableContainer component={Paper} variant="outlined">
                             <Table size="small" sx={{ minWidth: 480 }}>
                                 <TableHead>
                                     <TableRow>
-                                        <TableCell>Date</TableCell>
-                                        <TableCell>Category</TableCell>
-                                        <TableCell>Note</TableCell>
-                                        <TableCell align="right">Amount</TableCell>
+                                        <TableCell>{t('expense.date')}</TableCell>
+                                        <TableCell>{t('expense.category')}</TableCell>
+                                        <TableCell>{t('counter.note')}</TableCell>
+                                        <TableCell align="right">{t('accounts.amount')}</TableCell>
                                         <TableCell padding="checkbox" />
                                     </TableRow>
                                 </TableHead>
@@ -286,7 +295,7 @@ export default function Expenses({ shop, expenses, totals, total_paisa, from, to
                                             <TableCell padding="checkbox">
                                                 <IconButton
                                                     size="small"
-                                                    aria-label="Delete expense"
+                                                    aria-label={t('expense.delete')}
                                                     onClick={() => remove(expense)}
                                                 >
                                                     <DeleteOutlineIcon fontSize="small" />
