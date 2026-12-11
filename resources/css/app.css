@@ -1,0 +1,30 @@
+@import 'tailwindcss';
+
+@source '../js';
+
+@source not '../../storage';
+
+@theme {
+    --font-sans:
+        'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+        'Segoe UI Symbol', 'Noto Color Emoji';
+
+    --color-paper: #f7f5f0;
+
+    --color-ink-50: #eef6f6;
+    --color-ink-100: #d5eaea;
+    --color-ink-600: #1f6f73;
+    --color-ink-700: #17595d;
+    --color-ink-800: #12464a;
+    --color-ink-900: #0c3134;
+
+    --color-saffron-100: #fdeccc;
+    --color-saffron-400: #f4a52a;
+    --color-saffron-500: #e08b0b;
+}
+
+@media print {
+    .no-print {
+        display: none !important;
+    }
+}
