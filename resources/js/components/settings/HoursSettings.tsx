@@ -16,7 +16,8 @@ import Typography from '@mui/material/Typography';
 import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 
-import { closureText, hoursSummary } from '@/lib/hours';
+import { getLocale, latinDigits, t } from '@/i18n';
+import { closureText, hoursSummary, weekdayName } from '@/lib/hours';
 import { xsrfToken } from '@/lib/uploads';
 import type { ShopHoursStatus } from '@/types';
 
@@ -58,7 +59,7 @@ class RequestError extends Error {
 
 // call sends JSON to the hours endpoints and returns the shop's new state.
 async function call(method: string, url: string, body?: unknown): Promise<HoursState> {
-    const headers: Record<string, string> = { Accept: 'application/json' };
+    const headers: Record<string, string> = { Accept: 'application/json', 'X-Locale': getLocale() };
     const token = xsrfToken();
     if (token) headers['X-XSRF-TOKEN'] = token;
     if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -72,7 +73,7 @@ async function call(method: string, url: string, body?: unknown): Promise<HoursS
             body: body === undefined ? undefined : JSON.stringify(body),
         });
     } catch {
-        throw new RequestError('Couldn’t reach the server. Check the connection and try again.');
+        throw new RequestError(t('hours.unreachable'));
     }
     const json = (await response.json().catch(() => null)) as Record<string, unknown> | null;
     if (response.ok && json) return json as unknown as HoursState;
@@ -80,10 +81,10 @@ async function call(method: string, url: string, body?: unknown): Promise<HoursS
     const raw = (json?.errors ?? {}) as Record<string, string | string[]>;
     const errors: Errors = {};
     for (const [key, value] of Object.entries(raw)) errors[key] = Array.isArray(value) ? value[0] : value;
-    if (response.status === 403) throw new RequestError('Only the shop’s owner can change these settings.');
-    if (response.status === 419) throw new RequestError('This page has expired. Reload it and try again.');
+    if (response.status === 403) throw new RequestError(t('hours.owner_only'));
+    if (response.status === 419) throw new RequestError(t('hours.expired'));
     throw new RequestError(
-        Object.values(errors)[0] ?? (json?.message as string | undefined) ?? 'Something went wrong. Try again.',
+        Object.values(errors)[0] ?? (json?.message as string | undefined) ?? t('hours.went_wrong'),
         errors,
     );
 }
@@ -114,7 +115,7 @@ export default function HoursSettings() {
     if (loadError) {
         return (
             <Alert severity="warning" className="no-print" sx={{ mt: 3 }}>
-                Opening hours: {loadError}
+                {t('hours.load_error', { error: loadError })}
             </Alert>
         );
     }
@@ -174,7 +175,7 @@ function WeeklyHours({ state, onSaved }: { state: HoursState; onSaved: (s: Hours
             onSaved(next);
             setDays(next.days);
             setMapUrl(next.map_url);
-            setSaved('Opening hours saved.');
+            setSaved(t('hours.saved'));
         } catch (e) {
             setError(e instanceof Error ? e.message : String(e));
             if (e instanceof RequestError) setErrors(e.errors);
@@ -185,11 +186,11 @@ function WeeklyHours({ state, onSaved }: { state: HoursState; onSaved: (s: Hours
 
     return (
         <Panel
-            title="Opening hours"
+            title={t('hours.title')}
             subtitle={
                 <>
-                    In Nepal time. Customers see whether you're open on the order page, and can still order while you're
-                    closed. {summary ? `Right now: ${summary.title}.` : 'Turn on the days you open.'}
+                    {t('hours.lead')}{' '}
+                    {summary ? t('hours.right_now', { status: summary.title }) : t('hours.turn_on_days')}
                 </>
             }
         >
@@ -209,14 +210,18 @@ function WeeklyHours({ state, onSaved }: { state: HoursState; onSaved: (s: Hours
                                     onChange={(e) => setDay(day.weekday, { open: e.target.checked })}
                                 />
                             }
-                            label={weekdays[day.weekday] ?? `Day ${day.weekday}`}
+                            label={
+                                weekdays[day.weekday]
+                                    ? weekdayName(weekdays[day.weekday])
+                                    : t('hours.day_n', { n: day.weekday })
+                            }
                         />
                         {day.open ? (
                             <Stack direction="row" spacing={1} sx={{ flex: 1 }}>
                                 <TextField
                                     type="time"
                                     size="small"
-                                    label="Opens"
+                                    label={t('hours.opens')}
                                     value={day.opens}
                                     onChange={(e) => setDay(day.weekday, { opens: e.target.value })}
                                     error={Boolean(errors[`days.${index}.opens`])}
@@ -227,7 +232,7 @@ function WeeklyHours({ state, onSaved }: { state: HoursState; onSaved: (s: Hours
                                 <TextField
                                     type="time"
                                     size="small"
-                                    label="Closes"
+                                    label={t('hours.closes')}
                                     value={day.closes}
                                     onChange={(e) => setDay(day.weekday, { closes: e.target.value })}
                                     error={Boolean(errors[`days.${index}.closes`])}
@@ -238,28 +243,25 @@ function WeeklyHours({ state, onSaved }: { state: HoursState; onSaved: (s: Hours
                             </Stack>
                         ) : (
                             <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>
-                                Closed
+                                {t('hours.closed')}
                             </Typography>
                         )}
                     </Stack>
                 ))}
                 <TextField
-                    label="Google Maps link (optional)"
+                    label={t('hours.map')}
                     value={mapUrl}
                     onChange={(e) => setMapUrl(e.target.value)}
                     placeholder="https://maps.app.goo.gl/…"
                     error={Boolean(errors.map_url)}
-                    helperText={
-                        errors.map_url ??
-                        'In Google Maps, find your shop, tap Share and copy the link. Customers see it on their order page.'
-                    }
+                    helperText={errors.map_url ?? t('hours.map_hint')}
                     slotProps={{ htmlInput: { maxLength: 500, inputMode: 'url' } }}
                     sx={{ mt: 1 }}
                 />
                 <Feedback error={error} saved={saved} />
                 <Box>
                     <Button type="submit" variant="contained" startIcon={<SaveIcon />} disabled={busy}>
-                        Save opening hours
+                        {t('hours.save')}
                     </Button>
                 </Box>
             </Stack>
@@ -308,10 +310,7 @@ function Closures({ state, onSaved }: { state: HoursState; onSaved: (s: HoursSta
     };
 
     return (
-        <Panel
-            title="Holidays and closures"
-            subtitle="Days the shop is closed, such as Dashain or Tihar. Customers see the next ones on their order page."
-        >
+        <Panel title={t('hours.closures')} subtitle={t('hours.closures_hint')}>
             {state.closures.length > 0 ? (
                 <Stack component="ul" spacing={1} sx={{ listStyle: 'none', p: 0, m: 0, mb: 2 }}>
                     {state.closures.map((closure) => (
@@ -336,7 +335,7 @@ function Closures({ state, onSaved }: { state: HoursState; onSaved: (s: HoursSta
                             <IconButton
                                 size="small"
                                 disabled={busy}
-                                aria-label={`Remove the closure ${closure.note || closure.starts_on}`}
+                                aria-label={t('hours.remove_closure', { name: closure.note || closure.starts_on })}
                                 onClick={() => void run(() => call('DELETE', `/staff/settings/closures/${closure.id}`))}
                             >
                                 <DeleteOutlineIcon fontSize="small" />
@@ -346,7 +345,7 @@ function Closures({ state, onSaved }: { state: HoursState; onSaved: (s: HoursSta
                 </Stack>
             ) : (
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                    No closures planned.
+                    {t('hours.no_closures')}
                 </Typography>
             )}
             <Stack component="form" spacing={1.5} onSubmit={submit} noValidate>
@@ -354,7 +353,7 @@ function Closures({ state, onSaved }: { state: HoursState; onSaved: (s: HoursSta
                     <TextField
                         type="date"
                         size="small"
-                        label="First day"
+                        label={t('hours.first_day')}
                         value={startsOn}
                         onChange={(e) => setStartsOn(e.target.value)}
                         error={Boolean(errors.starts_on)}
@@ -365,19 +364,19 @@ function Closures({ state, onSaved }: { state: HoursState; onSaved: (s: HoursSta
                     <TextField
                         type="date"
                         size="small"
-                        label="Last day"
+                        label={t('hours.last_day')}
                         value={endsOn}
                         onChange={(e) => setEndsOn(e.target.value)}
                         error={Boolean(errors.ends_on)}
-                        helperText={errors.ends_on ?? 'Leave empty for one day.'}
+                        helperText={errors.ends_on ?? t('hours.one_day')}
                         slotProps={{ inputLabel: { shrink: true } }}
                         sx={{ flex: 1 }}
                     />
                 </Stack>
                 <TextField
                     size="small"
-                    label="Note (optional)"
-                    placeholder="e.g. Dashain"
+                    label={t('hours.note')}
+                    placeholder={t('hours.note_hint')}
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
                     error={Boolean(errors.note)}
@@ -387,7 +386,7 @@ function Closures({ state, onSaved }: { state: HoursState; onSaved: (s: HoursSta
                 <Feedback error={error} saved={null} />
                 <Box>
                     <Button type="submit" variant="outlined" startIcon={<AddIcon />} disabled={busy || startsOn === ''}>
-                        Add closure
+                        {t('hours.add_closure')}
                     </Button>
                 </Box>
             </Stack>
@@ -406,9 +405,10 @@ function PhotoSetPrice({ state, onSaved }: { state: HoursState; onSaved: (s: Hou
         event.preventDefault();
         setError(null);
         setSaved(null);
-        const value = Number(price.trim());
-        if (offered && (!/^\d{1,5}(\.\d{1,2})?$/.test(price.trim()) || value > 10000)) {
-            setError('Enter a price in rupees from 0 to 10,000, such as 150.');
+        const typed = latinDigits(price.trim());
+        const value = Number(typed);
+        if (offered && (!/^\d{1,5}(\.\d{1,2})?$/.test(typed) || value > 10000)) {
+            setError(t('hours.pp_price_error'));
             return;
         }
         setBusy(true);
@@ -417,9 +417,7 @@ function PhotoSetPrice({ state, onSaved }: { state: HoursState; onSaved: (s: Hou
                 pp_set_paisa: offered ? Math.round(value * 100) : null,
             });
             onSaved(next);
-            setSaved(
-                offered ? 'Passport-size photo price saved.' : 'Passport-size photos are no longer offered online.',
-            );
+            setSaved(offered ? t('hours.pp_saved') : t('hours.pp_off'));
         } catch (e) {
             setError(e instanceof Error ? e.message : String(e));
         } finally {
@@ -428,24 +426,23 @@ function PhotoSetPrice({ state, onSaved }: { state: HoursState; onSaved: (s: Hou
     };
 
     return (
-        <Panel
-            title="Passport-size photos"
-            subtitle="Customers pick one photo and get 8 or 16 copies (35 × 45 mm) on an A4 sheet. You print the PDF Chhapo makes, with cut marks."
-        >
+        <Panel title={t('status_page.pp_photos')} subtitle={t('hours.pp_hint')}>
             <Stack component="form" spacing={1.5} onSubmit={submit} noValidate>
                 <FormControlLabel
                     control={<Switch checked={offered} onChange={(e) => setOffered(e.target.checked)} />}
-                    label="Offer passport-size photos on the order page"
+                    label={t('hours.pp_offer')}
                 />
                 {offered && (
                     <TextField
                         size="small"
-                        label="Price for a set of 8 photos"
+                        label={t('hours.pp_set_price')}
                         value={price}
                         onChange={(e) => setPrice(e.target.value)}
-                        helperText="A sheet of 16 costs two sets."
+                        helperText={t('hours.pp_16')}
                         slotProps={{
-                            input: { startAdornment: <InputAdornment position="start">Rs</InputAdornment> },
+                            input: {
+                                startAdornment: <InputAdornment position="start">{t('common.rs')}</InputAdornment>,
+                            },
                             htmlInput: { inputMode: 'decimal', maxLength: 8 },
                         }}
                         sx={{ maxWidth: 260 }}
@@ -454,7 +451,7 @@ function PhotoSetPrice({ state, onSaved }: { state: HoursState; onSaved: (s: Hou
                 <Feedback error={error} saved={saved} />
                 <Box>
                     <Button type="submit" variant="contained" startIcon={<SaveIcon />} disabled={busy}>
-                        Save
+                        {t('common.save')}
                     </Button>
                 </Box>
             </Stack>

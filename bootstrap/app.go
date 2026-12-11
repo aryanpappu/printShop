@@ -23,6 +23,7 @@ import (
 	"app/routes"
 	"app/services"
 	"app/support/audit"
+	"app/support/i18n"
 	"app/support/security"
 )
 
@@ -51,6 +52,9 @@ func Options() laravel.Options {
 			}
 		},
 		NotificationChannels: []notification.Channel{notifications.SparrowChannel},
+		// Validation errors and error messages in the visitor's language
+		// (English or Nepali, see support/i18n).
+		Errors: web.Errors{Render: i18n.RenderErrors},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 			m.Proxies = proxies
 
@@ -71,6 +75,15 @@ func Options() laravel.Options {
 				Share:     share,
 				ErrorPage: "Error",
 			})
+
+			// English or Nepali: reads ?lang= and the lang cookie, and
+			// translates toasts (errors: see Errors above). Inside the
+			// Inertia middleware, so a toast is translated before the
+			// redirect keeps it. The lang cookie stays plain text so the
+			// language menu (and browser tests) can set it.
+			m.Replace(middleware.EncryptCookies{Except: []string{i18n.Cookie}})
+			m.Web.Append(i18n.Middleware{})
+			m.API.Append(i18n.Middleware{})
 		},
 		Views: resources.Views,
 
@@ -94,6 +107,10 @@ func share(r *web.Request) (inertia.Props, error) {
 		"status": r.Session().Get("status"),
 		"auth":   nil,
 	}
+
+	// The page's language (see support/i18n); the root view puts it on
+	// <html lang> too.
+	props["locale"] = i18n.Resolve(r).Page
 
 	if user := models.CurrentUser(r); user != nil {
 		props["auth"] = map[string]any{

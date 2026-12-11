@@ -12,6 +12,7 @@ import TextField from '@mui/material/TextField';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 
+import { t } from '@/i18n';
 import { parseRupees, rupeesInput } from '@/lib/counter';
 import type { CreditAccount } from '@/types/payments';
 
@@ -39,7 +40,7 @@ export default function AccountDialog({ open, onClose, account = null }: Props) 
         event.preventDefault();
         const paisa = limit.trim() === '' ? 0 : parseRupees(limit);
         if (paisa === null) {
-            setLimitError('Enter the limit in rupees, such as 5000.');
+            setLimitError(t('accounts.limit_error'));
             return;
         }
         setLimitError('');
@@ -60,11 +61,13 @@ export default function AccountDialog({ open, onClose, account = null }: Props) 
     return (
         <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs" aria-labelledby="account-dialog-title">
             <form onSubmit={submit} noValidate>
-                <DialogTitle id="account-dialog-title">{account ? 'Change account' : 'New credit account'}</DialogTitle>
+                <DialogTitle id="account-dialog-title">
+                    {account ? t('accounts.change') : t('accounts.new_credit')}
+                </DialogTitle>
                 <DialogContent>
                     <Stack spacing={2} sx={{ pt: 1 }}>
                         <TextField
-                            label="Name"
+                            label={t('common.name')}
                             required
                             autoFocus
                             value={form.data.name}
@@ -74,7 +77,7 @@ export default function AccountDialog({ open, onClose, account = null }: Props) 
                             slotProps={{ htmlInput: { maxLength: 100 } }}
                         />
                         <TextField
-                            label="Phone"
+                            label={t('common.phone')}
                             type="tel"
                             value={form.data.phone}
                             onChange={(e) => form.setData('phone', e.target.value)}
@@ -83,8 +86,8 @@ export default function AccountDialog({ open, onClose, account = null }: Props) 
                             slotProps={{ htmlInput: { maxLength: 20 } }}
                         />
                         <TextField
-                            label="Organisation (optional)"
-                            placeholder="School, office or business"
+                            label={t('accounts.org')}
+                            placeholder={t('accounts.org_hint')}
                             value={form.data.organisation}
                             onChange={(e) => form.setData('organisation', e.target.value)}
                             error={Boolean(form.errors.organisation)}
@@ -92,22 +95,20 @@ export default function AccountDialog({ open, onClose, account = null }: Props) 
                             slotProps={{ htmlInput: { maxLength: 100 } }}
                         />
                         <TextField
-                            label="Credit limit"
+                            label={t('accounts.credit_limit')}
                             inputMode="decimal"
                             value={limit}
                             onChange={(e) => setLimit(e.target.value)}
                             error={Boolean(limitError || form.errors.credit_limit_paisa)}
-                            helperText={
-                                limitError ||
-                                form.errors.credit_limit_paisa ||
-                                'Leave empty for no limit. Charges over the limit are refused.'
-                            }
+                            helperText={limitError || form.errors.credit_limit_paisa || t('accounts.limit_hint')}
                             slotProps={{
-                                input: { startAdornment: <InputAdornment position="start">Rs</InputAdornment> },
+                                input: {
+                                    startAdornment: <InputAdornment position="start">{t('common.rs')}</InputAdornment>,
+                                },
                             }}
                         />
                         <TextField
-                            label="Notes"
+                            label={t('accounts.notes')}
                             multiline
                             minRows={2}
                             value={form.data.notes}
@@ -124,17 +125,17 @@ export default function AccountDialog({ open, onClose, account = null }: Props) 
                                         onChange={(e) => form.setData('archived', e.target.checked)}
                                     />
                                 }
-                                label="Closed: no new charges"
+                                label={t('accounts.closed_label')}
                             />
                         )}
                     </Stack>
                 </DialogContent>
                 <DialogActions sx={{ px: 3, pb: 2 }}>
                     <Button color="inherit" onClick={onClose}>
-                        Cancel
+                        {t('common.cancel')}
                     </Button>
                     <Button type="submit" variant="contained" disabled={form.processing}>
-                        Save
+                        {t('common.save')}
                     </Button>
                 </DialogActions>
             </form>

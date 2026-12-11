@@ -3,11 +3,13 @@ import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 
+import { useT } from '@/i18n';
 import { shopToday } from '@/lib/dates';
-import { adToBs, BS_MAX_YEAR, BS_MIN_YEAR, BS_MONTHS, bsLabel, bsMonthRange } from '@/lib/nepaliDate';
+import { adToBs, BS_MAX_YEAR, BS_MIN_YEAR, BS_MONTHS, bsLabel, bsMonthName, bsMonthRange } from '@/lib/nepaliDate';
 
 /** BsDay is an AD day's Bikram Sambat date, small, beside the AD date. */
 export function BsDay({ day }: { day: string }) {
+    useT();
     const label = bsLabel(day);
     if (!label) return null;
 
@@ -29,6 +31,7 @@ export default function BsMonthPicker({
     from: string;
     onPick: (range: { from: string; to: string }) => void;
 }) {
+    const { t, digits } = useT();
     const today = shopToday();
     const now = adToBs(today);
     const shown = adToBs(from) ?? now;
@@ -46,26 +49,26 @@ export default function BsMonthPicker({
     return (
         <Stack direction="row" spacing={1} sx={{ mt: 1.5, alignItems: 'center', flexWrap: 'wrap' }} useFlexGap>
             <Typography variant="body2" color="text.secondary">
-                Nepali month:
+                {t('bs.picker.month_prefix')}
             </Typography>
             <TextField
                 select
                 size="small"
-                label="Month"
+                label={t('bs.picker.month')}
                 value={shown.month}
                 onChange={(e) => pick(shown.year, Number(e.target.value))}
                 sx={{ minWidth: 130 }}
             >
                 {BS_MONTHS.map((name, i) => (
                     <MenuItem key={name} value={i + 1} disabled={shown.year === now.year && i + 1 > now.month}>
-                        {name}
+                        {bsMonthName(i + 1)}
                     </MenuItem>
                 ))}
             </TextField>
             <TextField
                 select
                 size="small"
-                label="Year (BS)"
+                label={t('bs.picker.year')}
                 value={shown.year}
                 onChange={(e) => {
                     const year = Number(e.target.value);
@@ -75,7 +78,7 @@ export default function BsMonthPicker({
             >
                 {years.map((y) => (
                     <MenuItem key={y} value={y}>
-                        {y}
+                        {digits(String(y))}
                     </MenuItem>
                 ))}
             </TextField>

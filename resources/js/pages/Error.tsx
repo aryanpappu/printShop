@@ -8,6 +8,8 @@ import CardContent from '@mui/material/CardContent';
 import Typography from '@mui/material/Typography';
 import type { AnchorHTMLAttributes, Ref } from 'react';
 
+import { t, useT } from '@/i18n';
+import type { TKey } from '@/i18n';
 import PublicLayout from '@/layouts/PublicLayout';
 
 interface Props {
@@ -17,24 +19,24 @@ interface Props {
     };
 }
 
-const titles: Record<number, string> = {
-    403: "You can't open this page",
-    404: "We couldn't find this page",
-    410: 'This is no longer available',
-    419: 'This page expired',
-    429: 'Too many tries',
-    500: 'Something went wrong',
-    503: 'Back soon',
+const titles: Record<number, TKey> = {
+    403: 'error.title.403',
+    404: 'error.title.404',
+    410: 'error.title.410',
+    419: 'error.title.419',
+    429: 'error.title.429',
+    500: 'error.title.500',
+    503: 'error.title.503',
 };
 
-const explanations: Record<number, string> = {
-    403: "Your account doesn't have access to this page.",
-    404: 'The link may be mistyped, or the page may have moved. If you scanned a shop’s QR code, please scan it again.',
-    410: 'It was removed after the order was finished.',
-    419: 'Please go back, reload the page and try again.',
-    429: 'Please wait a minute and try again.',
-    500: 'The problem is on our side. Please try again in a moment.',
-    503: 'We are doing some maintenance. Please try again in a few minutes.',
+const explanations: Record<number, TKey> = {
+    403: 'error.explain.403',
+    404: 'error.explain.404',
+    410: 'error.explain.410',
+    419: 'error.explain.419',
+    429: 'error.explain.429',
+    500: 'error.explain.500',
+    503: 'error.explain.503',
 };
 
 // The plain status texts the framework sends when a handler gave no message
@@ -43,9 +45,11 @@ const generic =
     /^(not found|forbidden|unauthorized|gone|page expired|too many requests|service unavailable|(internal )?server error|bad request|method not allowed)\.?$/i;
 
 export default function Error({ error }: Props) {
-    const title = titles[error.status] ?? (error.status >= 500 ? titles[500] : 'Something went wrong');
+    useT();
+    const title = t(titles[error.status] ?? 'error.title.500');
     const own = error.status < 500 && error.message && !generic.test(error.message.trim()) ? error.message : undefined;
-    const explanation = own ?? explanations[error.status] ?? (error.status >= 500 ? explanations[500] : undefined);
+    const explain = explanations[error.status] ?? (error.status >= 500 ? explanations[500] : undefined);
+    const explanation = own ?? (explain ? t(explain) : undefined);
 
     return (
         <PublicLayout>
@@ -80,7 +84,7 @@ export default function Error({ error }: Props) {
                             startIcon={<HomeOutlinedIcon />}
                             sx={{ borderRadius: 3 }}
                         >
-                            Go to the home page
+                            {t('error.home')}
                         </Button>
                     </Box>
                 </CardContent>

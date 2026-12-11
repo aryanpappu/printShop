@@ -12,35 +12,22 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useState } from 'react';
 
+import { t, useT } from '@/i18n';
+import type { TKey } from '@/i18n';
 import { npr } from '@/lib/format';
 import type { Order } from '@/types';
 import { paymentMethodLabels } from '@/types/payments';
 import type { CustomerPayment as Payment, PaymentNotice } from '@/types/payments';
 
-const notices: Record<PaymentNotice, { severity: 'success' | 'info' | 'warning' | 'error'; text: string }> = {
-    claimed: {
-        severity: 'info',
-        text: "Thanks! The shop will check your payment on their phone and mark the order paid. Keep your payment's confirmation until then.",
-    },
-    paid: { severity: 'success', text: 'Payment received. Thank you!' },
-    already_done: { severity: 'success', text: 'This payment was already received.' },
-    duplicate: {
-        severity: 'warning',
-        text: 'This order was already paid, so this second payment will be refunded. Please show it to the shop.',
-    },
-    pending: {
-        severity: 'info',
-        text: "Your payment isn't confirmed yet. Tap “Check payment” in a minute, or show your confirmation at the counter.",
-    },
-    failed: { severity: 'warning', text: "The payment didn't go through. No money was taken for this order." },
-    mismatch: {
-        severity: 'error',
-        text: "We couldn't match this payment to your order, so it isn't marked paid. Please show your payment confirmation at the counter.",
-    },
-    unconfirmed: {
-        severity: 'warning',
-        text: "We couldn't reach the wallet to confirm your payment. Tap “Check payment” in a minute, or show your confirmation at the counter.",
-    },
+const notices: Record<PaymentNotice, { severity: 'success' | 'info' | 'warning' | 'error'; text: TKey }> = {
+    claimed: { severity: 'info', text: 'pay.notice.claimed' },
+    paid: { severity: 'success', text: 'pay.notice.paid' },
+    already_done: { severity: 'success', text: 'pay.notice.already_done' },
+    duplicate: { severity: 'warning', text: 'pay.notice.duplicate' },
+    pending: { severity: 'info', text: 'pay.notice.pending' },
+    failed: { severity: 'warning', text: 'pay.notice.failed' },
+    mismatch: { severity: 'error', text: 'pay.notice.mismatch' },
+    unconfirmed: { severity: 'warning', text: 'pay.notice.unconfirmed' },
 };
 
 /** paidLabel says how a paid order was paid, for the customer. */
@@ -48,13 +35,13 @@ export function paidLabel(method: string): string {
     switch (method) {
         case 'ESEWA':
         case 'KHALTI':
-            return `Paid with ${paymentMethodLabels[method]}`;
+            return t('pay.paid_with', { method: paymentMethodLabels[method] });
         case 'FONEPAY':
-            return 'Paid by QR';
+            return t('pay.paid_by_qr');
         case 'ACCOUNT':
-            return 'Charged to your account';
+            return t('pay.paid_account');
         default:
-            return 'Paid at the counter';
+            return t('pay.paid_counter');
     }
 }
 
@@ -71,6 +58,7 @@ interface Props {
 export default function CustomerPayment({ order, payment }: Props) {
     const { flash, props } = usePage<{ errors?: Record<string, string> }>();
     const [busy, setBusy] = useState<string | null>(null);
+    useT();
 
     if (!payment) return null;
 
@@ -91,7 +79,7 @@ export default function CustomerPayment({ order, payment }: Props) {
         <Card component="section" sx={{ mt: 3, borderRadius: 4 }} aria-labelledby="pay-heading">
             <CardContent sx={{ p: { xs: 2, sm: 3 }, pb: '16px !important' }}>
                 <Stack spacing={2}>
-                    {notice && <Alert severity={notice.severity}>{notice.text}</Alert>}
+                    {notice && <Alert severity={notice.severity}>{t(notice.text)}</Alert>}
                     {error && <Alert severity="error">{error}</Alert>}
 
                     {payment.receipt_url ? (
@@ -108,7 +96,7 @@ export default function CustomerPayment({ order, payment }: Props) {
                                 size="small"
                                 startIcon={<ReceiptLongOutlinedIcon />}
                             >
-                                Receipt
+                                {t('pay.receipt')}
                             </Button>
                         </Stack>
                     ) : null}
@@ -116,19 +104,20 @@ export default function CustomerPayment({ order, payment }: Props) {
                     {offers && (
                         <>
                             <Typography id="pay-heading" variant="h6" component="h2" sx={{ fontWeight: 700 }}>
-                                Pay now
+                                {t('pay.now')}
                             </Typography>
 
                             {payment.qr && (
                                 <Stack spacing={1.5} alignItems="center">
                                     <Typography align="center">
-                                        Pay <strong>{npr(order.total_paisa)}</strong> by scanning the shop&apos;s QR
-                                        with your banking or wallet app.
+                                        {t('pay.scan_before')}
+                                        <strong>{npr(order.total_paisa)}</strong>
+                                        {t('pay.scan_after')}
                                     </Typography>
                                     <Box
                                         component="img"
                                         src={payment.qr_url}
-                                        alt={`${order.shop?.name ?? 'The shop'}'s payment QR`}
+                                        alt={t('pay.qr_alt', { shop: order.shop?.name ?? t('pay.the_shop') })}
                                         sx={{
                                             width: '100%',
                                             maxWidth: 280,
@@ -139,13 +128,13 @@ export default function CustomerPayment({ order, payment }: Props) {
                                         }}
                                     />
                                     <Typography variant="body2" color="text.secondary" align="center">
-                                        Put your order code <strong>{order.code}</strong> in the payment remarks if your
-                                        app asks.
+                                        {t('pay.remarks_before')}
+                                        <strong>{order.code}</strong>
+                                        {t('pay.remarks_after')}
                                     </Typography>
                                     {payment.claimed_at ? (
                                         <Alert severity="info" icon={<QrCode2Icon />} sx={{ width: '100%' }}>
-                                            You told the shop you&apos;ve paid. They&apos;ll mark it paid once they see
-                                            it.
+                                            {t('pay.claimed_info')}
                                         </Alert>
                                     ) : (
                                         <Button
@@ -154,19 +143,21 @@ export default function CustomerPayment({ order, payment }: Props) {
                                             disabled={busy !== null}
                                             onClick={() => post('claim', `${base}/payment-claim`)}
                                         >
-                                            I&apos;ve paid
+                                            {t('pay.claim')}
                                         </Button>
                                     )}
                                 </Stack>
                             )}
 
-                            {payment.qr && wallets && <Divider>or</Divider>}
+                            {payment.qr && wallets && <Divider>{t('common.or')}</Divider>}
 
                             {wallets && (
                                 <Stack spacing={1}>
                                     {!payment.qr && (
                                         <Typography>
-                                            Pay <strong>{npr(order.total_paisa)}</strong> online:
+                                            {t('pay.online_before')}
+                                            <strong>{npr(order.total_paisa)}</strong>
+                                            {t('pay.online_after')}
                                         </Typography>
                                     )}
                                     <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
@@ -179,7 +170,9 @@ export default function CustomerPayment({ order, payment }: Props) {
                                                 onClick={() => post('esewa', `${base}/payments/esewa`)}
                                                 sx={{ borderColor: '#41a124', color: '#2f7a19' }}
                                             >
-                                                {busy === 'esewa' ? 'Opening eSewa…' : 'Pay with eSewa'}
+                                                {busy === 'esewa'
+                                                    ? t('pay.opening', { wallet: 'eSewa' })
+                                                    : t('pay.with', { wallet: 'eSewa' })}
                                             </Button>
                                         )}
                                         {payment.khalti && (
@@ -191,7 +184,9 @@ export default function CustomerPayment({ order, payment }: Props) {
                                                 onClick={() => post('khalti', `${base}/payments/khalti`)}
                                                 sx={{ borderColor: '#5c2d91', color: '#5c2d91' }}
                                             >
-                                                {busy === 'khalti' ? 'Opening Khalti…' : 'Pay with Khalti'}
+                                                {busy === 'khalti'
+                                                    ? t('pay.opening', { wallet: 'Khalti' })
+                                                    : t('pay.with', { wallet: 'Khalti' })}
                                             </Button>
                                         )}
                                     </Stack>
@@ -204,7 +199,7 @@ export default function CustomerPayment({ order, payment }: Props) {
                                     disabled={busy !== null}
                                     onClick={() => post('check', `${base}/payments/check`)}
                                 >
-                                    {busy === 'check' ? 'Checking…' : 'Check payment'}
+                                    {busy === 'check' ? t('pay.checking') : t('pay.check')}
                                 </Button>
                             )}
                         </>

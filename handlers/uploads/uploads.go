@@ -23,6 +23,7 @@ import (
 	"app/services"
 	"app/support/diskspace"
 	"app/support/files"
+	"app/support/i18n"
 	"app/support/pages"
 )
 
@@ -62,7 +63,7 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	if !enoughDiskSpace(r) {
-		return unavailable("The shop can't take more files right now. Please try again later or bring the file to the counter.")
+		return unavailable(i18n.T(r, "The shop can't take more files right now. Please try again later or bring the file to the counter."))
 	}
 
 	release, err := reserveQuota(r, shop, form.File.Size)
@@ -90,7 +91,7 @@ func Store(r *web.Request) *web.Response {
 	if errors.Is(err, pages.ErrBusy) {
 		release()
 
-		return unavailable("The shop is busy reading other files. Please tap Retry in a few seconds.")
+		return unavailable(i18n.T(r, "The shop is busy reading other files. Please tap Retry in a few seconds."))
 	}
 	if errors.Is(err, pages.ErrUnsupported) {
 		release()
@@ -144,7 +145,7 @@ func Store(r *web.Request) *web.Response {
 		}
 	}
 
-	return web.Created(upload)
+	return web.Created(localized(r, upload))
 }
 
 // CleanName keeps a file name short enough to store and free of control
@@ -253,6 +254,16 @@ func enoughDiskSpace(r *web.Request) bool {
 	}
 
 	return true
+}
+
+// localized translates why an upload failed (stored in English) into the
+// language of the request's messages.
+func localized(r *web.Request, upload models.Upload) models.Upload {
+	if upload.Failure != nil {
+		upload.Failure = new(i18n.T(r, *upload.Failure))
+	}
+
+	return upload
 }
 
 // unavailable answers 503 with the message on the file, as the order page

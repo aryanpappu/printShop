@@ -18,6 +18,7 @@ import Typography from '@mui/material/Typography';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 
+import { formatNumber, t, useT } from '@/i18n';
 import BsMonthPicker, { BsDay } from '@/components/dates/BsMonthPicker';
 import ReportInsights from '@/components/reports/ReportInsights';
 import StaffLayout from '@/layouts/StaffLayout';
@@ -31,20 +32,21 @@ interface Props {
     report: Report;
 }
 
-const number = new Intl.NumberFormat('en-IN');
+const number = { format: formatNumber };
 
 function presets(): { label: string; from: string; to: string }[] {
     const today = shopToday();
     return [
-        { label: 'Today', from: today, to: today },
-        { label: 'Yesterday', from: addDays(today, -1), to: addDays(today, -1) },
-        { label: 'Last 7 days', from: addDays(today, -6), to: today },
-        { label: 'Last 30 days', from: addDays(today, -29), to: today },
-        { label: 'This month', from: `${today.slice(0, 8)}01`, to: today },
+        { label: t('reports.today'), from: today, to: today },
+        { label: t('reports.yesterday'), from: addDays(today, -1), to: addDays(today, -1) },
+        { label: t('reports.last7'), from: addDays(today, -6), to: today },
+        { label: t('reports.last30'), from: addDays(today, -29), to: today },
+        { label: t('accounts.this_month'), from: `${today.slice(0, 8)}01`, to: today },
     ];
 }
 
 export default function Reports({ shop, report }: Props) {
+    useT();
     const [from, setFrom] = useState(report.from);
     const [to, setTo] = useState(report.to);
 
@@ -65,14 +67,14 @@ export default function Reports({ shop, report }: Props) {
     const csvUrl = `/staff/reports.csv?${new URLSearchParams({ from: report.from, to: report.to }).toString()}`;
     const { totals } = report;
     const tiles = [
-        { label: 'Orders', value: number.format(totals.orders) },
-        { label: 'Collected', value: number.format(totals.collected) },
-        { label: 'Cancelled', value: number.format(totals.cancelled) },
-        { label: 'Revenue collected', value: npr(totals.revenue_paisa), tone: 'success.main' },
-        { label: 'Unpaid outstanding', value: npr(totals.unpaid_paisa), tone: 'error.main' },
-        { label: 'Expenses', value: npr(totals.expenses_paisa ?? 0) },
+        { label: t('nav.orders'), value: number.format(totals.orders) },
+        { label: t('status.COLLECTED'), value: number.format(totals.collected) },
+        { label: t('status.CANCELLED'), value: number.format(totals.cancelled) },
+        { label: t('reports.revenue'), value: npr(totals.revenue_paisa), tone: 'success.main' },
+        { label: t('reports.unpaid_outstanding'), value: npr(totals.unpaid_paisa), tone: 'error.main' },
+        { label: t('nav.expenses'), value: npr(totals.expenses_paisa ?? 0) },
         {
-            label: 'Profit (collected − expenses)',
+            label: t('reports.profit'),
             value: npr(totals.profit_paisa ?? 0),
             tone: (totals.profit_paisa ?? 0) < 0 ? 'error.main' : 'success.main',
         },
@@ -80,7 +82,7 @@ export default function Reports({ shop, report }: Props) {
 
     return (
         <StaffLayout shopName={shop.name}>
-            <Head title="Reports" />
+            <Head title={t('nav.reports')} />
 
             <Stack
                 direction={{ xs: 'column', md: 'row' }}
@@ -89,17 +91,17 @@ export default function Reports({ shop, report }: Props) {
             >
                 <Box>
                     <Typography variant="h5" component="h1">
-                        Reports
+                        {t('nav.reports')}
                     </Typography>
                     <Typography variant="body2" color="text.secondary">
                         {report.from === report.to
                             ? dayLabel(report.from)
-                            : `${dayLabel(report.from)} to ${dayLabel(report.to)}`}{' '}
-                        · days in Nepal time · orders count on the day they were placed
+                            : t('reports.range', { from: dayLabel(report.from), to: dayLabel(report.to) })}{' '}
+                        · {t('reports.days_note')}
                     </Typography>
                 </Box>
                 <Button variant="outlined" startIcon={<DownloadIcon />} href={csvUrl}>
-                    Download CSV
+                    {t('reports.csv')}
                 </Button>
             </Stack>
 
@@ -113,7 +115,7 @@ export default function Reports({ shop, report }: Props) {
                         sx={{ alignItems: { sm: 'center' } }}
                     >
                         <TextField
-                            label="From"
+                            label={t('reports.from')}
                             type="date"
                             size="small"
                             value={from}
@@ -121,7 +123,7 @@ export default function Reports({ shop, report }: Props) {
                             slotProps={{ inputLabel: { shrink: true } }}
                         />
                         <TextField
-                            label="To"
+                            label={t('reports.to')}
                             type="date"
                             size="small"
                             value={to}
@@ -129,7 +131,7 @@ export default function Reports({ shop, report }: Props) {
                             slotProps={{ inputLabel: { shrink: true } }}
                         />
                         <Button type="submit" variant="contained">
-                            Show
+                            {t('reports.show')}
                         </Button>
                     </Stack>
                     <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', gap: 1, mt: 1.5 }}>
@@ -180,18 +182,18 @@ export default function Reports({ shop, report }: Props) {
 
             <Box component="section" sx={{ mb: 4 }}>
                 <Typography variant="h6" component="h2" sx={{ mb: 1.5 }}>
-                    Day by day
+                    {t('reports.day_by_day')}
                 </Typography>
                 <TableContainer component={Paper} variant="outlined">
                     <Table size="small" sx={{ minWidth: 560 }}>
                         <TableHead>
                             <TableRow>
-                                <TableCell>Day</TableCell>
-                                <TableCell align="right">Orders</TableCell>
-                                <TableCell align="right">Collected</TableCell>
-                                <TableCell align="right">Cancelled</TableCell>
-                                <TableCell align="right">Revenue collected</TableCell>
-                                <TableCell align="right">Unpaid</TableCell>
+                                <TableCell>{t('reports.day')}</TableCell>
+                                <TableCell align="right">{t('nav.orders')}</TableCell>
+                                <TableCell align="right">{t('status.COLLECTED')}</TableCell>
+                                <TableCell align="right">{t('status.CANCELLED')}</TableCell>
+                                <TableCell align="right">{t('reports.revenue')}</TableCell>
+                                <TableCell align="right">{t('common.unpaid')}</TableCell>
                             </TableRow>
                         </TableHead>
                         <TableBody>
@@ -213,7 +215,7 @@ export default function Reports({ shop, report }: Props) {
                                 </TableRow>
                             ))}
                             <TableRow sx={{ '& td': { fontWeight: 700, borderBottom: 0 } }}>
-                                <TableCell>Total</TableCell>
+                                <TableCell>{t('common.total')}</TableCell>
                                 <TableCell align="right">{number.format(totals.orders)}</TableCell>
                                 <TableCell align="right">{number.format(totals.collected)}</TableCell>
                                 <TableCell align="right">{number.format(totals.cancelled)}</TableCell>
@@ -227,25 +229,25 @@ export default function Reports({ shop, report }: Props) {
 
             <Box component="section">
                 <Typography variant="h6" component="h2">
-                    What was printed
+                    {t('reports.printed')}
                 </Typography>
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-                    Pages are pages × copies. Cancelled orders are left out.
+                    {t('reports.printed_hint')}
                 </Typography>
                 {report.breakdown.length === 0 ? (
                     <Typography variant="body2" color="text.disabled">
-                        Nothing printed in these days.
+                        {t('reports.nothing')}
                     </Typography>
                 ) : (
                     <TableContainer component={Paper} variant="outlined">
                         <Table size="small" sx={{ minWidth: 480 }}>
                             <TableHead>
                                 <TableRow>
-                                    <TableCell>Paper</TableCell>
-                                    <TableCell>Print</TableCell>
-                                    <TableCell align="right">Orders</TableCell>
-                                    <TableCell align="right">Pages</TableCell>
-                                    <TableCell align="right">Amount</TableCell>
+                                    <TableCell>{t('receipt.paper')}</TableCell>
+                                    <TableCell>{t('receipt.print')}</TableCell>
+                                    <TableCell align="right">{t('nav.orders')}</TableCell>
+                                    <TableCell align="right">{t('reports.pages')}</TableCell>
+                                    <TableCell align="right">{t('accounts.amount')}</TableCell>
                                 </TableRow>
                             </TableHead>
                             <TableBody>
@@ -257,12 +259,14 @@ export default function Reports({ shop, report }: Props) {
                                     >
                                         <TableCell>{paperLabels[row.paper_size]}</TableCell>
                                         <TableCell>
-                                            {row.kind === 'photo_sheet' ? 'Photo sheets' : colorLabels[row.color_mode]}
+                                            {row.kind === 'photo_sheet'
+                                                ? t('reports.photo_sheets')
+                                                : colorLabels[row.color_mode]}
                                         </TableCell>
                                         <TableCell align="right">{number.format(row.orders)}</TableCell>
                                         <TableCell align="right">
                                             {number.format(row.pages)}
-                                            {row.kind === 'photo_sheet' && ' sheets'}
+                                            {row.kind === 'photo_sheet' && ` ${t('reports.sheets')}`}
                                         </TableCell>
                                         <TableCell align="right">{npr(row.amount_paisa)}</TableCell>
                                     </TableRow>

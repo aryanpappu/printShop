@@ -29,6 +29,8 @@ import Typography from '@mui/material/Typography';
 import { useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 
+import { digits, t, useT } from '@/i18n';
+import type { TKey } from '@/i18n';
 import ContactCustomer from '@/components/ContactCustomer';
 import { OriginalFileLink, PageRangeChip, PPSheetBlock, StaffFileThumb } from '@/components/files/StaffFileExtras';
 import OrderDiscount, { StudentChip } from '@/components/OrderDiscount';
@@ -49,15 +51,16 @@ interface Props {
     payment?: StaffPayment | null;
 }
 
-const nextStep: Partial<Record<OrderStatus, { status: OrderStatus; label: string; icon: ReactNode }>> = {
-    PENDING: { status: 'PRINTING', label: 'Start printing', icon: <LocalPrintshopIcon /> },
-    PRINTING: { status: 'READY', label: 'Mark ready', icon: <CheckCircleIcon /> },
-    READY: { status: 'COLLECTED', label: 'Collected', icon: <TaskAltIcon /> },
+const nextStep: Partial<Record<OrderStatus, { status: OrderStatus; label: TKey; icon: ReactNode }>> = {
+    PENDING: { status: 'PRINTING', label: 'queue.start_printing', icon: <LocalPrintshopIcon /> },
+    PRINTING: { status: 'READY', label: 'queue.mark_ready', icon: <CheckCircleIcon /> },
+    READY: { status: 'COLLECTED', label: 'status.COLLECTED', icon: <TaskAltIcon /> },
 };
 
 const open: OrderStatus[] = ['PENDING', 'PRINTING', 'READY'];
 
 export default function OrderShow({ shop, order, payment = null }: Props) {
+    useT();
     const { errors } = usePage().props as { errors?: Record<string, string> };
     const [confirming, setConfirming] = useState(false);
 
@@ -73,7 +76,7 @@ export default function OrderShow({ shop, order, payment = null }: Props) {
 
     return (
         <StaffLayout shopName={shop.name}>
-            <Head title={`Order ${order.code}`} />
+            <Head title={t('status_page.title', { code: order.code })} />
 
             <Button
                 href="/staff/orders"
@@ -86,7 +89,7 @@ export default function OrderShow({ shop, order, payment = null }: Props) {
                 size="small"
                 sx={{ mb: 2, color: 'text.secondary' }}
             >
-                All orders
+                {t('order_show.all_orders')}
             </Button>
 
             {errors?.status && (
@@ -125,15 +128,21 @@ export default function OrderShow({ shop, order, payment = null }: Props) {
                                     {order.code}
                                 </Typography>
                                 <Typography variant="body2" color="text.secondary">
-                                    {order.source === 'counter' ? 'Taken at the counter' : 'Placed'}{' '}
+                                    {order.source === 'counter' ? t('order_show.taken_counter') : t('orders.placed')}{' '}
                                     {shopDateTime(order.created_at)}
-                                    {bsOfInstant(order.created_at) && ` · ${bsOfInstant(order.created_at)} BS`}
+                                    {bsOfInstant(order.created_at) &&
+                                        ` · ${t('order_show.bs', { date: bsOfInstant(order.created_at) })}`}
                                 </Typography>
                             </Box>
                             <Stack spacing={0.75} sx={{ alignItems: 'flex-end' }}>
                                 <StatusPill status={order.status} />
                                 {order.source === 'counter' && (
-                                    <Chip size="small" icon={<StorefrontIcon />} label="Counter" variant="outlined" />
+                                    <Chip
+                                        size="small"
+                                        icon={<StorefrontIcon />}
+                                        label={t('common.counter')}
+                                        variant="outlined"
+                                    />
                                 )}
                             </Stack>
                         </Stack>
@@ -168,7 +177,7 @@ export default function OrderShow({ shop, order, payment = null }: Props) {
                             <>
                                 <Divider sx={{ my: 2 }} />
                                 <Typography variant="h6" component="h2" sx={{ mb: 1.5 }}>
-                                    Services
+                                    {t('order_show.services')}
                                 </Typography>
                                 <ServiceLines lines={services} />
                             </>
@@ -179,7 +188,7 @@ export default function OrderShow({ shop, order, payment = null }: Props) {
                         {fileCount > 0 && (
                             <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1.5, flexWrap: 'wrap' }}>
                                 <Typography variant="h6" component="h2">
-                                    Files
+                                    {t('order_show.files')}
                                 </Typography>
                                 <Chip size="small" label={paperLabels[order.paper_size]} sx={{ fontWeight: 700 }} />
                                 <Button
@@ -188,7 +197,7 @@ export default function OrderShow({ shop, order, payment = null }: Props) {
                                     href={`/staff/orders/${order.id}/files.zip`}
                                     sx={{ ml: 'auto' }}
                                 >
-                                    Download all
+                                    {t('order_show.download_all')}
                                 </Button>
                             </Stack>
                         )}
@@ -227,7 +236,7 @@ export default function OrderShow({ shop, order, payment = null }: Props) {
                                                     whiteSpace: 'nowrap',
                                                 }}
                                             >
-                                                {item.upload?.original_name ?? 'File'}
+                                                {item.upload?.original_name ?? t('common.file')}
                                             </Box>
                                             <DownloadIcon sx={{ fontSize: 18, ml: 'auto', flexShrink: 0 }} />
                                         </MuiLink>
@@ -241,8 +250,8 @@ export default function OrderShow({ shop, order, payment = null }: Props) {
                                         component="p"
                                         sx={{ mt: 0.25 }}
                                     >
-                                        {item.page_count}p × {item.copies} · {colorLabels[item.color_mode]} ·{' '}
-                                        {sidesLabels[item.sides]}
+                                        {t('queue.pages_short', { n: item.page_count })} × {digits(String(item.copies))}{' '}
+                                        · {colorLabels[item.color_mode]} · {sidesLabels[item.sides]}
                                         {item.binding !== 'NONE' && ` · ${bindingLabels[item.binding]}`}
                                     </Typography>
                                     <PageRangeChip item={item} />
@@ -273,8 +282,10 @@ export default function OrderShow({ shop, order, payment = null }: Props) {
                                             }}
                                         >
                                             <PhotoLibraryIcon sx={{ fontSize: 18, color: 'secondary.dark' }} />
-                                            Photo sheet: {photos.length} photos on {order.collage_sheets} sheet
-                                            {order.collage_sheets === 1 ? '' : 's'}
+                                            {t('queue.photo_sheet', {
+                                                photos: t('order.photo_count', { count: photos.length }),
+                                                sheets: t('order.sheet_count', { count: order.collage_sheets }),
+                                            })}
                                         </Typography>
                                         <Typography variant="body2" sx={{ fontWeight: 600 }}>
                                             {npr(order.collage_paisa)}
@@ -292,7 +303,7 @@ export default function OrderShow({ shop, order, payment = null }: Props) {
                                                 variant="caption"
                                                 sx={{ fontWeight: 600 }}
                                             >
-                                                Photo {i + 1}
+                                                {t('queue.photo_n', { n: i + 1 })}
                                             </MuiLink>
                                         ))}
                                     </Stack>
@@ -306,7 +317,7 @@ export default function OrderShow({ shop, order, payment = null }: Props) {
                     <CardContent>
                         <OrderDiscount order={order} />
                         <Typography variant="caption" color="text.secondary" component="p">
-                            Total
+                            {t('common.total')}
                         </Typography>
                         <Typography variant="h4" component="p" sx={{ fontWeight: 700, mb: 1 }}>
                             {npr(order.total_paisa)}
@@ -326,16 +337,16 @@ export default function OrderShow({ shop, order, payment = null }: Props) {
                                             startIcon={next.icon}
                                             onClick={() => update({ status: next.status })}
                                         >
-                                            {next.label}
+                                            {t(next.label)}
                                         </Button>
                                     )}
                                     <Button color="error" fullWidth onClick={() => setConfirming(true)}>
-                                        Cancel order
+                                        {t('queue.cancel_order')}
                                     </Button>
                                 </Stack>
                                 {order.status === 'PRINTING' && order.customer_phone && (
                                     <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
-                                        Marking it ready also texts the customer, when SMS is set up.
+                                        {t('order_show.ready_sms')}
                                     </Typography>
                                 )}
                             </>
@@ -351,15 +362,13 @@ export default function OrderShow({ shop, order, payment = null }: Props) {
                 fullWidth
                 maxWidth="xs"
             >
-                <DialogTitle id="cancel-order-title">Cancel order {order.code}?</DialogTitle>
+                <DialogTitle id="cancel-order-title">{t('queue.cancel_title', { code: order.code })}</DialogTitle>
                 <DialogContent>
-                    <DialogContentText>
-                        {order.customer_name}'s order will be removed from the queue. This can't be undone.
-                    </DialogContentText>
+                    <DialogContentText>{t('queue.cancel_body', { name: order.customer_name })}</DialogContentText>
                 </DialogContent>
                 <DialogActions sx={{ px: 3, pb: 2 }}>
                     <Button color="inherit" onClick={() => setConfirming(false)} autoFocus>
-                        Keep order
+                        {t('queue.keep')}
                     </Button>
                     <Button
                         variant="contained"
@@ -369,7 +378,7 @@ export default function OrderShow({ shop, order, payment = null }: Props) {
                             update({ status: 'CANCELLED' });
                         }}
                     >
-                        Cancel order
+                        {t('queue.cancel_order')}
                     </Button>
                 </DialogActions>
             </Dialog>

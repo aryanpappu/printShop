@@ -14,6 +14,7 @@ import Typography from '@mui/material/Typography';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 
+import { t, useT } from '@/i18n';
 import PublicLayout from '@/layouts/PublicLayout';
 
 interface DemoLogin {
@@ -29,6 +30,7 @@ export default function Login({
     demo_logins: DemoLogin[] | null;
     signup_enabled?: boolean;
 }) {
+    useT();
     const { flash } = usePage();
     const status = typeof flash?.status === 'string' ? flash.status : null;
     const form = useForm({ email: '', password: '', remember: false });
@@ -53,8 +55,8 @@ export default function Login({
     };
 
     return (
-        <PublicLayout title="Staff login">
-            <Head title="Staff login" />
+        <PublicLayout title={t('login.title')}>
+            <Head title={t('login.title')} />
             <Card sx={{ mx: 'auto', mt: { xs: 2, sm: 4 }, maxWidth: 400, borderRadius: 4 }}>
                 <CardContent sx={{ p: { xs: 3, sm: 4 } }}>
                     <Stack component="form" onSubmit={submit} spacing={2.5}>
@@ -74,10 +76,10 @@ export default function Login({
                             </Box>
                             <Box>
                                 <Typography component="h1" variant="h6" sx={{ fontWeight: 700, lineHeight: 1.2 }}>
-                                    Shop staff login
+                                    {t('login.heading')}
                                 </Typography>
                                 <Typography variant="body2" color="text.secondary">
-                                    See and manage your print queue.
+                                    {t('login.lead')}
                                 </Typography>
                             </Box>
                         </Stack>
@@ -87,7 +89,7 @@ export default function Login({
                             </Alert>
                         )}
                         <TextField
-                            label="Email"
+                            label={t('common.email')}
                             type="email"
                             autoComplete="username"
                             value={form.data.email}
@@ -98,7 +100,7 @@ export default function Login({
                             size="medium"
                         />
                         <TextField
-                            label="Password"
+                            label={t('common.password')}
                             type="password"
                             autoComplete="current-password"
                             value={form.data.password}
@@ -115,26 +117,25 @@ export default function Login({
                                     onChange={(e) => form.setData('remember', e.target.checked)}
                                 />
                             }
-                            label="Keep me logged in"
+                            label={t('login.remember')}
                             sx={{ '& .MuiFormControlLabel-label': { fontSize: 14 } }}
                         />
                         <Button type="submit" variant="contained" size="large" disabled={form.processing} fullWidth>
-                            Log in
+                            {t('login.submit')}
                         </Button>
                         {signup_enabled && (
                             <Typography variant="body2" color="text.secondary" align="center">
-                                Run a print shop?{' '}
+                                {t('login.run_shop')}{' '}
                                 <Link href="/signup" style={{ fontWeight: 600 }}>
-                                    Put it on Chhapo
+                                    {t('login.put_on')}
                                 </Link>
                             </Typography>
                         )}
                         {demo_logins && demo_logins.length > 0 && (
                             <>
-                                <Divider>or try the demo</Divider>
+                                <Divider>{t('login.or_demo')}</Divider>
                                 <Alert severity="info" variant="outlined" sx={{ borderRadius: 3 }}>
-                                    This is a demo. Anyone can sign in with these logins, and the demo shop resets every
-                                    night.
+                                    {t('login.demo_info')}
                                     {demo_logins.map((login) => (
                                         <Typography key={login.email} variant="body2" sx={{ mt: 0.5 }}>
                                             {login.label}: <strong>{login.email}</strong> /{' '}
@@ -152,7 +153,7 @@ export default function Login({
                                             disabled={signingIn !== null || form.processing}
                                             onClick={() => signInAs(login)}
                                         >
-                                            Sign in as {login.label.toLowerCase()}
+                                            {t('login.sign_in_as', { who: login.label.toLowerCase() })}
                                         </Button>
                                     ))}
                                 </Stack>

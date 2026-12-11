@@ -27,6 +27,8 @@ import Typography from '@mui/material/Typography';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 
+import { t, useT } from '@/i18n';
+import type { TKey } from '@/i18n';
 import StaffLayout from '@/layouts/StaffLayout';
 import type { Shop } from '@/types';
 import type { Account, Role } from '@/types/accounts';
@@ -37,9 +39,10 @@ interface Props {
     me: number;
 }
 
-const roleLabels: Record<Role, string> = { owner: 'Owner', staff: 'Staff' };
+const roleLabels: Record<Role, TKey> = { owner: 'team.role.owner', staff: 'team.role.staff' };
 
 export default function Team({ shop, members, me }: Props) {
+    useT();
     const { errors } = usePage().props as { errors?: Record<string, string> };
     const [resetting, setResetting] = useState<Account | null>(null);
     const [removing, setRemoving] = useState<Account | null>(null);
@@ -77,14 +80,14 @@ export default function Team({ shop, members, me }: Props) {
 
     return (
         <StaffLayout shopName={shop.name}>
-            <Head title="Team" />
+            <Head title={t('nav.team')} />
 
             <Box sx={{ mb: 2.5 }}>
                 <Typography variant="h5" component="h1">
-                    Team
+                    {t('nav.team')}
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                    Choose who can log in to {shop.name}. Owners can also change prices and manage the team.
+                    {t('team.lead', { shop: shop.name })}
                 </Typography>
             </Box>
 
@@ -107,10 +110,10 @@ export default function Team({ shop, members, me }: Props) {
                         <Table size="small">
                             <TableHead>
                                 <TableRow>
-                                    <TableCell>Name</TableCell>
-                                    <TableCell>Email</TableCell>
-                                    <TableCell sx={{ width: 140 }}>Role</TableCell>
-                                    <TableCell align="right">Actions</TableCell>
+                                    <TableCell>{t('common.name')}</TableCell>
+                                    <TableCell>{t('common.email')}</TableCell>
+                                    <TableCell sx={{ width: 140 }}>{t('team.role')}</TableCell>
+                                    <TableCell align="right">{t('team.actions')}</TableCell>
                                 </TableRow>
                             </TableHead>
                             <TableBody>
@@ -123,14 +126,16 @@ export default function Team({ shop, members, me }: Props) {
                                                     <Typography variant="body2" sx={{ fontWeight: 600 }}>
                                                         {member.name}
                                                     </Typography>
-                                                    {isMe && <Chip label="You" size="small" variant="outlined" />}
+                                                    {isMe && (
+                                                        <Chip label={t('team.you')} size="small" variant="outlined" />
+                                                    )}
                                                 </Stack>
                                             </TableCell>
                                             <TableCell sx={{ wordBreak: 'break-all' }}>{member.email}</TableCell>
                                             <TableCell>
                                                 {isMe ? (
                                                     <Chip
-                                                        label={roleLabels[member.role]}
+                                                        label={t(roleLabels[member.role])}
                                                         size="small"
                                                         color="primary"
                                                     />
@@ -140,22 +145,24 @@ export default function Team({ shop, members, me }: Props) {
                                                         value={member.role}
                                                         onChange={(e) => changeRole(member, e.target.value as Role)}
                                                         slotProps={{
-                                                            htmlInput: { 'aria-label': `Role of ${member.name}` },
+                                                            htmlInput: {
+                                                                'aria-label': t('team.role_of', { name: member.name }),
+                                                            },
                                                         }}
                                                     >
-                                                        <MenuItem value="staff">Staff</MenuItem>
-                                                        <MenuItem value="owner">Owner</MenuItem>
+                                                        <MenuItem value="staff">{t('team.role.staff')}</MenuItem>
+                                                        <MenuItem value="owner">{t('team.role.owner')}</MenuItem>
                                                     </TextField>
                                                 )}
                                             </TableCell>
                                             <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                                                 {isMe ? (
                                                     <Typography variant="caption" color="text.secondary">
-                                                        Change your own details on the Account page
+                                                        {t('team.own_details')}
                                                     </Typography>
                                                 ) : (
                                                     <>
-                                                        <Tooltip title="Set a new password">
+                                                        <Tooltip title={t('team.set_password')}>
                                                             <Button
                                                                 size="small"
                                                                 color="inherit"
@@ -166,7 +173,7 @@ export default function Team({ shop, members, me }: Props) {
                                                                     setResetting(member);
                                                                 }}
                                                             >
-                                                                Password
+                                                                {t('common.password')}
                                                             </Button>
                                                         </Tooltip>
                                                         <Button
@@ -175,7 +182,7 @@ export default function Team({ shop, members, me }: Props) {
                                                             startIcon={<DeleteOutlineIcon />}
                                                             onClick={() => setRemoving(member)}
                                                         >
-                                                            Remove
+                                                            {t('common.remove')}
                                                         </Button>
                                                     </>
                                                 )}
@@ -193,14 +200,14 @@ export default function Team({ shop, members, me }: Props) {
                         <Stack component="form" onSubmit={add} spacing={2}>
                             <Box>
                                 <Typography variant="h6" component="h2">
-                                    Add a team member
+                                    {t('team.add_title')}
                                 </Typography>
                                 <Typography variant="body2" color="text.secondary">
-                                    Give them this password. They can change it from their Account page.
+                                    {t('team.add_hint')}
                                 </Typography>
                             </Box>
                             <TextField
-                                label="Name"
+                                label={t('common.name')}
                                 value={addForm.data.name}
                                 onChange={(e) => addForm.setData('name', e.target.value)}
                                 error={Boolean(addForm.errors.name)}
@@ -208,7 +215,7 @@ export default function Team({ shop, members, me }: Props) {
                                 required
                             />
                             <TextField
-                                label="Email"
+                                label={t('common.email')}
                                 type="email"
                                 autoComplete="off"
                                 value={addForm.data.email}
@@ -218,25 +225,25 @@ export default function Team({ shop, members, me }: Props) {
                                 required
                             />
                             <TextField
-                                label="Starting password"
+                                label={t('team.start_password')}
                                 type="password"
                                 autoComplete="new-password"
                                 value={addForm.data.password}
                                 onChange={(e) => addForm.setData('password', e.target.value)}
                                 error={Boolean(addForm.errors.password)}
-                                helperText={addForm.errors.password ?? 'At least 8 characters.'}
+                                helperText={addForm.errors.password ?? t('signup.password_help')}
                                 required
                             />
                             <TextField
                                 select
-                                label="Role"
+                                label={t('team.role')}
                                 value={addForm.data.role}
                                 onChange={(e) => addForm.setData('role', e.target.value as Role)}
                                 error={Boolean(addForm.errors.role)}
                                 helperText={addForm.errors.role}
                             >
-                                <MenuItem value="staff">Staff: works the print queue</MenuItem>
-                                <MenuItem value="owner">Owner: also prices and team</MenuItem>
+                                <MenuItem value="staff">{t('team.staff_desc')}</MenuItem>
+                                <MenuItem value="owner">{t('team.owner_desc')}</MenuItem>
                             </TextField>
                             <Button
                                 type="submit"
@@ -244,7 +251,7 @@ export default function Team({ shop, members, me }: Props) {
                                 startIcon={<PersonAddAlt1Icon />}
                                 disabled={addForm.processing}
                             >
-                                Add to team
+                                {t('team.add')}
                             </Button>
                         </Stack>
                     </CardContent>
@@ -253,26 +260,25 @@ export default function Team({ shop, members, me }: Props) {
 
             <Dialog open={resetting !== null} onClose={() => setResetting(null)} fullWidth maxWidth="xs">
                 <Box component="form" onSubmit={resetPassword}>
-                    <DialogTitle>Set a new password</DialogTitle>
+                    <DialogTitle>{t('team.set_password')}</DialogTitle>
                     <DialogContent>
                         <DialogContentText sx={{ mb: 2 }}>
-                            {resetting?.name} will be logged out on their other devices and will need this password to
-                            log in again.
+                            {t('team.reset_body', { name: resetting?.name ?? '' })}
                         </DialogContentText>
                         <Stack spacing={2}>
                             <TextField
-                                label="New password"
+                                label={t('team.new_password')}
                                 type="password"
                                 autoComplete="new-password"
                                 value={passwordForm.data.password}
                                 onChange={(e) => passwordForm.setData('password', e.target.value)}
                                 error={Boolean(passwordForm.errors.password)}
-                                helperText={passwordForm.errors.password ?? 'At least 8 characters.'}
+                                helperText={passwordForm.errors.password ?? t('signup.password_help')}
                                 required
                                 autoFocus
                             />
                             <TextField
-                                label="Repeat new password"
+                                label={t('team.repeat_password')}
                                 type="password"
                                 autoComplete="new-password"
                                 value={passwordForm.data.password_confirmation}
@@ -282,25 +288,23 @@ export default function Team({ shop, members, me }: Props) {
                         </Stack>
                     </DialogContent>
                     <DialogActions>
-                        <Button onClick={() => setResetting(null)}>Cancel</Button>
+                        <Button onClick={() => setResetting(null)}>{t('common.cancel')}</Button>
                         <Button type="submit" variant="contained" disabled={passwordForm.processing}>
-                            Save password
+                            {t('team.save_password')}
                         </Button>
                     </DialogActions>
                 </Box>
             </Dialog>
 
             <Dialog open={removing !== null} onClose={() => setRemoving(null)}>
-                <DialogTitle>Remove {removing?.name}?</DialogTitle>
+                <DialogTitle>{t('team.remove_title', { name: removing?.name ?? '' })}</DialogTitle>
                 <DialogContent>
-                    <DialogContentText>
-                        Their account is deleted and they can no longer log in. Orders stay in the shop&apos;s history.
-                    </DialogContentText>
+                    <DialogContentText>{t('team.remove_body')}</DialogContentText>
                 </DialogContent>
                 <DialogActions>
-                    <Button onClick={() => setRemoving(null)}>Keep</Button>
+                    <Button onClick={() => setRemoving(null)}>{t('common.keep')}</Button>
                     <Button color="error" variant="contained" onClick={remove}>
-                        Remove
+                        {t('common.remove')}
                     </Button>
                 </DialogActions>
             </Dialog>

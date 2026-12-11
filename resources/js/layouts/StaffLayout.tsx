@@ -32,7 +32,9 @@ import Typography from '@mui/material/Typography';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import LanguageMenu, { LanguageToggle } from '@/components/LanguageMenu';
 import Logo from '@/components/Logo';
+import { t, useT } from '@/i18n';
 import { useServiceWorker } from '@/lib/serviceWorker';
 
 interface SharedProps {
@@ -65,30 +67,30 @@ function navItems(auth: SharedProps['auth']) {
 
     const main: NavItem[] = hasShop
         ? [
-              { href: '/staff', label: 'Print queue', short: 'Queue', icon: <LocalPrintshopIcon /> },
-              { href: '/staff/orders', label: 'Orders', icon: <ListAltIcon /> },
+              { href: '/staff', label: t('nav.queue'), short: t('nav.queue_short'), icon: <LocalPrintshopIcon /> },
+              { href: '/staff/orders', label: t('nav.orders'), icon: <ListAltIcon /> },
           ]
         : [];
     const counter: NavItem | null = hasShop
-        ? { href: '/staff/orders/new', label: 'Counter order', short: 'New order', icon: <AddCircleIcon /> }
+        ? { href: '/staff/orders/new', label: t('nav.counter'), short: t('nav.counter_short'), icon: <AddCircleIcon /> }
         : null;
     const more: NavItem[] = [
         ...(owner
             ? [
-                  { href: '/staff/services', label: 'Services', icon: <DesignServicesIcon /> },
-                  { href: '/staff/settings', label: 'Prices & QR', icon: <QrCode2Icon /> },
-                  { href: '/staff/team', label: 'Team', icon: <GroupIcon /> },
-                  { href: '/staff/reports', label: 'Reports', icon: <BarChartIcon /> },
-                  { href: '/staff/expenses', label: 'Expenses', icon: <ReceiptLongIcon /> },
-                  { href: '/staff/activity', label: 'Activity', icon: <HistoryIcon /> },
+                  { href: '/staff/services', label: t('nav.services'), icon: <DesignServicesIcon /> },
+                  { href: '/staff/settings', label: t('nav.settings'), icon: <QrCode2Icon /> },
+                  { href: '/staff/team', label: t('nav.team'), icon: <GroupIcon /> },
+                  { href: '/staff/reports', label: t('nav.reports'), icon: <BarChartIcon /> },
+                  { href: '/staff/expenses', label: t('nav.expenses'), icon: <ReceiptLongIcon /> },
+                  { href: '/staff/activity', label: t('nav.activity'), icon: <HistoryIcon /> },
               ]
             : []),
-        ...(hasShop ? [{ href: '/staff/accounts', label: 'Accounts', icon: <MenuBookIcon /> }] : []),
-        ...(auth?.super_admin === true ? [{ href: '/admin', label: 'Shops', icon: <StorefrontIcon /> }] : []),
+        ...(hasShop ? [{ href: '/staff/accounts', label: t('nav.accounts'), icon: <MenuBookIcon /> }] : []),
+        ...(auth?.super_admin === true ? [{ href: '/admin', label: t('nav.shops'), icon: <StorefrontIcon /> }] : []),
         ...(auth?.super_admin === true && !owner
-            ? [{ href: '/admin/activity', label: 'Activity', icon: <HistoryIcon /> }]
+            ? [{ href: '/admin/activity', label: t('nav.activity'), icon: <HistoryIcon /> }]
             : []),
-        { href: '/staff/account', label: 'Account', icon: <AccountCircleIcon /> },
+        { href: '/staff/account', label: t('nav.account'), icon: <AccountCircleIcon /> },
     ];
 
     return { main, counter, more };
@@ -103,6 +105,7 @@ function isActive(url: string, href: string) {
 
 export default function StaffLayout({ children, shopName }: { children: ReactNode; shopName: string }) {
     const { props, flash, url } = usePage<SharedProps>();
+    useT();
     const toast = typeof flash?.toast === 'string' ? flash.toast : null;
     const [open, setOpen] = useState(false);
     const [moreOpen, setMoreOpen] = useState(false);
@@ -157,7 +160,7 @@ export default function StaffLayout({ children, shopName }: { children: ReactNod
                         </Typography>
                         <Box
                             component="nav"
-                            aria-label="Staff pages"
+                            aria-label={t('nav.staff_pages')}
                             sx={{
                                 ml: 'auto',
                                 display: { xs: 'none', md: 'flex' },
@@ -174,8 +177,12 @@ export default function StaffLayout({ children, shopName }: { children: ReactNod
                                 startIcon={<LogoutIcon />}
                                 onClick={() => router.post('/staff/logout')}
                             >
-                                Log out
+                                {t('nav.logout')}
                             </Button>
+                            <LanguageMenu />
+                        </Box>
+                        <Box sx={{ ml: 'auto', display: { xs: 'flex', md: 'none' } }}>
+                            <LanguageMenu />
                         </Box>
                     </Toolbar>
                 </Container>
@@ -192,7 +199,7 @@ export default function StaffLayout({ children, shopName }: { children: ReactNod
             <Paper
                 className="no-print"
                 component="nav"
-                aria-label="Staff pages"
+                aria-label={t('nav.staff_pages')}
                 elevation={8}
                 sx={{
                     display: { xs: 'block', md: 'none' },
@@ -225,7 +232,12 @@ export default function StaffLayout({ children, shopName }: { children: ReactNod
                             sx={{ minWidth: 0 }}
                         />
                     ))}
-                    <BottomNavigationAction value="more" label="More" icon={<MenuIcon />} sx={{ minWidth: 0 }} />
+                    <BottomNavigationAction
+                        value="more"
+                        label={t('nav.more')}
+                        icon={<MenuIcon />}
+                        sx={{ minWidth: 0 }}
+                    />
                 </BottomNavigation>
             </Paper>
 
@@ -235,7 +247,7 @@ export default function StaffLayout({ children, shopName }: { children: ReactNod
                 onClose={() => setMoreOpen(false)}
                 slotProps={{ paper: { sx: { borderTopLeftRadius: 16, borderTopRightRadius: 16, pb: 2 } } }}
             >
-                <List aria-label="More pages">
+                <List aria-label={t('nav.more_pages')}>
                     {drawer.map((item) => (
                         <ListItemButton
                             key={item.href}
@@ -260,9 +272,12 @@ export default function StaffLayout({ children, shopName }: { children: ReactNod
                         <ListItemIcon>
                             <LogoutIcon />
                         </ListItemIcon>
-                        <ListItemText primary="Log out" />
+                        <ListItemText primary={t('nav.logout')} />
                     </ListItemButton>
                 </List>
+                <Box sx={{ px: 2, pt: 1 }}>
+                    <LanguageToggle />
+                </Box>
             </Drawer>
 
             <Snackbar
@@ -288,15 +303,14 @@ function ShopStatusNotice({ status }: { status: unknown }) {
     if (status === 'pending') {
         return (
             <Alert severity="info" className="no-print" sx={{ mb: 2 }}>
-                Your shop is waiting for approval. Set up your prices and services now; customers can order once Chhapo
-                approves the shop.
+                {t('shop_status.pending')}
             </Alert>
         );
     }
     if (status === 'suspended') {
         return (
             <Alert severity="warning" className="no-print" sx={{ mb: 2 }}>
-                This shop is suspended and isn&apos;t taking online orders. Contact Chhapo to have it reactivated.
+                {t('shop_status.suspended')}
             </Alert>
         );
     }

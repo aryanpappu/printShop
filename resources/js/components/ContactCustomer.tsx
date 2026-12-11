@@ -3,6 +3,7 @@ import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import Button from '@mui/material/Button';
 import Stack from '@mui/material/Stack';
 
+import { t } from '@/i18n';
 import { customerMessage, mobileNumber, viberLink, whatsAppLink } from '@/lib/counter';
 import type { Order } from '@/types';
 
@@ -35,19 +36,19 @@ export default function ContactCustomer({
                 href={whatsAppLink(number, text)}
                 target="_blank"
                 rel="noopener noreferrer"
-                title="Open WhatsApp with a message to the customer"
+                title={t('contact.whatsapp_tip')}
             >
-                {size === 'small' ? 'WhatsApp' : 'Send on WhatsApp'}
+                {size === 'small' ? 'WhatsApp' : t('contact.send_whatsapp')}
             </Button>
             <Button
                 size={size}
                 variant="outlined"
                 startIcon={<ChatIcon />}
                 href={viberLink(number, text)}
-                title="Open Viber with a message to the customer"
+                title={t('contact.viber_tip')}
                 sx={{ color: '#665cac', borderColor: 'rgba(102, 92, 172, 0.5)' }}
             >
-                {size === 'small' ? 'Viber' : 'Send on Viber'}
+                {size === 'small' ? 'Viber' : t('contact.send_viber')}
             </Button>
         </Stack>
     );

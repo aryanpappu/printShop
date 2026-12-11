@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/model"
 
 	"app/models"
+	"app/support/i18n"
 	"app/support/pricing"
 )
 
@@ -127,6 +128,8 @@ func PlaceCounterOrder(ctx context.Context, shop models.Shop, req CounterOrderRe
 			PaymentMethod: method,
 			TotalPaisa:    total,
 			Source:        models.Counter,
+
+			Locale: string(i18n.MessageLocale(ctx)),
 		}
 		applyDiscount(&order, req.Student, discount)
 		if err := model.Create(ctx, &order); err != nil {

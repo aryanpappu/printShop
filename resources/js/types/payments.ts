@@ -1,3 +1,4 @@
+import { translatedLabels } from '@/lib/format';
 import type { Order } from '@/types';
 
 /** How a payment was taken. */
@@ -6,15 +7,15 @@ export type PaymentMethod = 'COUNTER' | 'CASH' | 'FONEPAY' | 'BANK' | 'ESEWA' | 
 /** Ways staff can record a payment by hand. */
 export type ManualPaymentMethod = 'CASH' | 'FONEPAY' | 'BANK';
 
-export const paymentMethodLabels: Record<string, string> = {
-    COUNTER: 'At the counter',
-    CASH: 'Cash',
-    FONEPAY: 'Fonepay / QR',
-    BANK: 'Bank transfer',
-    ESEWA: 'eSewa',
-    KHALTI: 'Khalti',
-    ACCOUNT: 'On account',
-};
+export const paymentMethodLabels: Record<string, string> = translatedLabels<PaymentMethod>({
+    COUNTER: 'method.COUNTER',
+    CASH: 'method.CASH',
+    FONEPAY: 'method.FONEPAY',
+    BANK: 'method.BANK',
+    ESEWA: 'method.ESEWA',
+    KHALTI: 'method.KHALTI',
+    ACCOUNT: 'method.ACCOUNT',
+});
 
 /** What the customer's order page offers for paying (handlers/payments). */
 export interface CustomerPayment {

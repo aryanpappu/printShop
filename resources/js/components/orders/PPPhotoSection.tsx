@@ -14,6 +14,7 @@ import { useRef } from 'react';
 import type { ChangeEvent } from 'react';
 
 import Choice from '@/components/Choice';
+import { useT } from '@/i18n';
 import { npr } from '@/lib/format';
 import { ppPhotoCost } from '@/lib/pricing';
 import { acceptList, photoTypes } from '@/lib/uploads';
@@ -61,6 +62,7 @@ export default function PPPhotoSection({
     onPerSheet: (perSheet: number) => void;
     onSheets: (sheets: number) => void;
 }) {
+    const { t, digits } = useT();
     const input = useRef<HTMLInputElement>(null);
     const photosPerSet = options.photos_per_set;
     const busy = photo && !photo.uploaded && !photo.error;
@@ -88,7 +90,7 @@ export default function PPPhotoSection({
                                 <Box
                                     component="img"
                                     src={photo.preview}
-                                    alt="Your passport-size photo, cropped to 35 × 45 mm"
+                                    alt={t('pp.preview_alt')}
                                     sx={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }}
                                 />
                             )}
@@ -106,7 +108,9 @@ export default function PPPhotoSection({
                                         size={22}
                                         variant={photo.preparing ? 'indeterminate' : 'determinate'}
                                         value={Math.max(5, photo.progress * 100)}
-                                        aria-label={photo.preparing ? 'Preparing photo' : 'Uploading'}
+                                        aria-label={
+                                            photo.preparing ? t('order.preparing_photo') : t('order.uploading_short')
+                                        }
                                     />
                                 </Box>
                             )}
@@ -119,15 +123,14 @@ export default function PPPhotoSection({
                                 <IconButton
                                     size="small"
                                     onClick={onRemove}
-                                    aria-label="Remove the passport-size photo"
+                                    aria-label={t('pp.remove')}
                                     sx={{ color: 'text.disabled', '&:hover': { color: 'error.main' } }}
                                 >
                                     <CloseIcon fontSize="small" />
                                 </IconButton>
                             </Stack>
                             <Typography variant="caption" color="text.secondary" component="p">
-                                The shop prints the middle of your photo at 35 × 45 mm. Use a photo with your face in
-                                the centre and a plain background.
+                                {t('pp.crop_hint')}
                             </Typography>
                             {photo.error && (
                                 <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.5 }}>
@@ -136,7 +139,7 @@ export default function PPPhotoSection({
                                     </Typography>
                                     {photo.canRetry && (
                                         <Button size="small" startIcon={<RefreshIcon />} onClick={onRetry}>
-                                            Retry
+                                            {t('common.retry')}
                                         </Button>
                                     )}
                                 </Stack>
@@ -157,31 +160,31 @@ export default function PPPhotoSection({
                                 key={count}
                                 selected={perSheet === count}
                                 onSelect={() => onPerSheet(count)}
-                                title={`${count} photos`}
-                                hint={`${npr(ppPhotoCost(setPrice, count, 1))} per A4 sheet`}
+                                title={t('order.photo_count', { count })}
+                                hint={t('pp.per_sheet', { price: npr(ppPhotoCost(setPrice, count, 1)) })}
                             />
                         ))}
                     </Box>
 
                     <Stack direction="row" alignItems="center" spacing={1} sx={{ mt: 2 }}>
                         <Typography variant="body2" sx={{ flex: 1 }}>
-                            Sheets
+                            {t('pp.sheets')}
                         </Typography>
                         <IconButton
                             onClick={() => onSheets(sheets - 1)}
                             disabled={sheets <= 1}
-                            aria-label="One sheet fewer"
+                            aria-label={t('pp.sheet_fewer')}
                             sx={{ border: 1, borderColor: 'grey.300', width: 44, height: 44 }}
                         >
                             <RemoveIcon />
                         </IconButton>
                         <Typography aria-live="polite" sx={{ minWidth: 28, textAlign: 'center', fontWeight: 700 }}>
-                            {sheets}
+                            {digits(String(sheets))}
                         </Typography>
                         <IconButton
                             onClick={() => onSheets(sheets + 1)}
                             disabled={sheets >= options.max_sheets}
-                            aria-label="One sheet more"
+                            aria-label={t('pp.sheet_more')}
                             sx={{ border: 1, borderColor: 'grey.300', width: 44, height: 44 }}
                         >
                             <AddIcon />
@@ -189,8 +192,12 @@ export default function PPPhotoSection({
                     </Stack>
 
                     <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
-                        {perSheet * sheets} photos ({(perSheet / photosPerSet) * sheets} set
-                        {(perSheet / photosPerSet) * sheets === 1 ? '' : 's'} of {photosPerSet}) ·{' '}
+                        {t('pp.summary', {
+                            photos: perSheet * sheets,
+                            sets: t('pp.set_count', { count: (perSheet / photosPerSet) * sheets }),
+                            per: photosPerSet,
+                        })}{' '}
+                        ·{' '}
                         <Box component="strong" sx={{ color: 'text.primary' }}>
                             {npr(ppPhotoCost(setPrice, perSheet, sheets))}
                         </Box>
@@ -214,7 +221,7 @@ export default function PPPhotoSection({
                         '&.Mui-disabled': { borderWidth: 2, borderStyle: 'dashed' },
                     }}
                 >
-                    Choose a photo
+                    {t('pp.choose')}
                 </Button>
             )}
             {errors.map((message) => (

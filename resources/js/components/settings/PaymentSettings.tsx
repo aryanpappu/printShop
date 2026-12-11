@@ -14,6 +14,7 @@ import Typography from '@mui/material/Typography';
 import { useState } from 'react';
 import type { ChangeEvent } from 'react';
 
+import { t } from '@/i18n';
 import type { PaymentSettingsProps } from '@/types/payments';
 
 /**
@@ -54,22 +55,21 @@ export default function PaymentSettings() {
         <Card component="section" className="no-print" sx={{ mt: 3 }}>
             <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
                 <Typography variant="h6" component="h2">
-                    Taking payments
+                    {t('paysettings.title')}
                 </Typography>
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                    Customers see these on their order page. You always check the money arrived before an order counts
-                    as paid by QR.
+                    {t('paysettings.lead')}
                 </Typography>
 
                 <Typography variant="subtitle2" sx={{ mb: 1 }}>
-                    Your payment QR (Fonepay, NepalQR or bank)
+                    {t('paysettings.qr_title')}
                 </Typography>
                 <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }}>
                     {settings.has_qr ? (
                         <Box
                             component="img"
                             src={`${settings.qr_url}?v=${version}`}
-                            alt="The shop's payment QR"
+                            alt={t('paysettings.qr_alt')}
                             sx={{
                                 width: 160,
                                 height: 160,
@@ -82,8 +82,7 @@ export default function PaymentSettings() {
                         />
                     ) : (
                         <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 320 }}>
-                            Upload a screenshot or photo of the QR your bank or Fonepay gave the shop. Customers scan it
-                            and tap &ldquo;I&apos;ve paid&rdquo;; you mark the order paid once the money shows.
+                            {t('paysettings.qr_hint')}
                         </Typography>
                     )}
                     <Stack spacing={1} alignItems="flex-start">
@@ -93,7 +92,7 @@ export default function PaymentSettings() {
                             startIcon={<UploadIcon />}
                             disabled={qr.processing}
                         >
-                            {settings.has_qr ? 'Replace QR' : 'Upload QR'}
+                            {settings.has_qr ? t('paysettings.replace_qr') : t('paysettings.upload_qr')}
                             <input hidden type="file" accept="image/png,image/jpeg,image/webp" onChange={choose} />
                         </Button>
                         {settings.has_qr && (
@@ -102,11 +101,11 @@ export default function PaymentSettings() {
                                 startIcon={<DeleteOutlineIcon />}
                                 onClick={() => router.delete('/staff/settings/payment-qr', { preserveScroll: true })}
                             >
-                                Remove QR
+                                {t('paysettings.remove_qr')}
                             </Button>
                         )}
                         <Typography variant="caption" color="text.secondary">
-                            JPG, PNG or WebP, up to 2 MB.
+                            {t('paysettings.qr_limits')}
                         </Typography>
                     </Stack>
                 </Stack>
@@ -118,7 +117,7 @@ export default function PaymentSettings() {
 
                 <Divider sx={{ my: 2.5 }} />
 
-                <Typography variant="subtitle2">Online wallets</Typography>
+                <Typography variant="subtitle2">{t('paysettings.wallets')}</Typography>
                 <Stack>
                     <FormControlLabel
                         control={
@@ -128,7 +127,7 @@ export default function PaymentSettings() {
                                 onChange={(e) => toggle('esewa_enabled', e.target.checked)}
                             />
                         }
-                        label="Take eSewa"
+                        label={t('paysettings.take_esewa')}
                     />
                     <FormControlLabel
                         control={
@@ -138,20 +137,22 @@ export default function PaymentSettings() {
                                 onChange={(e) => toggle('khalti_enabled', e.target.checked)}
                             />
                         }
-                        label="Take Khalti (orders of Rs 10 or more)"
+                        label={t('paysettings.take_khalti')}
                     />
                 </Stack>
                 {(!settings.esewa_available || !settings.khalti_available) && (
                     <Typography variant="caption" color="text.secondary" component="p">
                         {!settings.esewa_available && !settings.khalti_available
-                            ? 'eSewa and Khalti aren’t set up on this server yet.'
-                            : `${settings.esewa_available ? 'Khalti' : 'eSewa'} isn’t set up on this server yet.`}{' '}
-                        Payments go to the merchant account set up for Chhapo.
+                            ? t('paysettings.both_missing')
+                            : t('paysettings.one_missing', {
+                                  wallet: settings.esewa_available ? 'Khalti' : 'eSewa',
+                              })}{' '}
+                        {t('paysettings.merchant')}
                     </Typography>
                 )}
                 {settings.sandbox && (
                     <Alert severity="info" sx={{ mt: 1.5 }}>
-                        Test mode: wallets use their sandbox, so no real money moves.
+                        {t('paysettings.sandbox')}
                     </Alert>
                 )}
             </CardContent>

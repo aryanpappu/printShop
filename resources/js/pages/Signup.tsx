@@ -16,6 +16,7 @@ import Typography from '@mui/material/Typography';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 
+import { useT } from '@/i18n';
 import PublicLayout from '@/layouts/PublicLayout';
 
 /** "Shree Ganesh Photocopy" → "shree-ganesh-photocopy" */
@@ -30,6 +31,7 @@ function slugify(name: string) {
 
 /** A print shop puts itself on Chhapo. It starts pending until Chhapo approves it. */
 export default function Signup() {
+    const { t } = useT();
     const form = useForm({
         shop_name: '',
         slug: '',
@@ -52,8 +54,8 @@ export default function Signup() {
     const origin = typeof window === 'undefined' ? '' : window.location.host;
 
     return (
-        <PublicLayout title="Put your shop on Chhapo">
-            <Head title="Put your shop on Chhapo" />
+        <PublicLayout title={t('signup.title')}>
+            <Head title={t('signup.title')} />
             <Card sx={{ mx: 'auto', mt: { xs: 2, sm: 4 }, maxWidth: 520, borderRadius: 4 }}>
                 <CardContent sx={{ p: { xs: 3, sm: 4 } }}>
                     <Stack component="form" onSubmit={submit} spacing={2.5} noValidate>
@@ -73,22 +75,21 @@ export default function Signup() {
                             </Box>
                             <Box>
                                 <Typography component="h1" variant="h6" sx={{ fontWeight: 700, lineHeight: 1.2 }}>
-                                    Put your print shop on Chhapo
+                                    {t('signup.heading')}
                                 </Typography>
                                 <Typography variant="body2" color="text.secondary">
-                                    Customers scan your QR, upload files and pay at the counter.
+                                    {t('signup.lead')}
                                 </Typography>
                             </Box>
                         </Stack>
 
                         <Alert severity="info" sx={{ borderRadius: 3 }}>
-                            You can sign in and set your prices straight away. Customers can order once we&apos;ve
-                            checked and approved your shop.
+                            {t('signup.pending_info')}
                         </Alert>
 
-                        <Typography variant="subtitle2">Your shop</Typography>
+                        <Typography variant="subtitle2">{t('signup.your_shop')}</Typography>
                         <TextField
-                            label="Shop name"
+                            label={t('signup.shop_name')}
                             value={form.data.shop_name}
                             onChange={(e) => {
                                 form.setData((data) => ({
@@ -103,14 +104,14 @@ export default function Signup() {
                             slotProps={{ htmlInput: { maxLength: 100 } }}
                         />
                         <TextField
-                            label="Web address"
+                            label={t('signup.web_address')}
                             value={form.data.slug}
                             onChange={(e) => {
                                 setSlugEdited(true);
                                 form.setData('slug', e.target.value.toLowerCase());
                             }}
                             error={Boolean(form.errors.slug)}
-                            helperText={form.errors.slug ?? 'Lowercase letters, numbers and dashes. Customers see it.'}
+                            helperText={form.errors.slug ?? t('signup.web_address_help')}
                             required
                             slotProps={{
                                 input: {
@@ -120,16 +121,16 @@ export default function Signup() {
                             }}
                         />
                         <TextField
-                            label="Address"
+                            label={t('signup.address')}
                             value={form.data.address}
                             onChange={(e) => form.setData('address', e.target.value)}
                             error={Boolean(form.errors.address)}
-                            helperText={form.errors.address ?? 'Such as "Bagbazar, Kathmandu"'}
+                            helperText={form.errors.address ?? t('signup.address_help')}
                             required
                             slotProps={{ htmlInput: { maxLength: 255 } }}
                         />
                         <TextField
-                            label="Shop phone"
+                            label={t('signup.shop_phone')}
                             type="tel"
                             value={form.data.phone}
                             onChange={(e) => form.setData('phone', e.target.value)}
@@ -140,9 +141,9 @@ export default function Signup() {
                         />
 
                         <Divider />
-                        <Typography variant="subtitle2">Your login</Typography>
+                        <Typography variant="subtitle2">{t('signup.your_login')}</Typography>
                         <TextField
-                            label="Your name"
+                            label={t('signup.your_name')}
                             value={form.data.owner_name}
                             onChange={(e) => form.setData('owner_name', e.target.value)}
                             error={Boolean(form.errors.owner_name)}
@@ -152,7 +153,7 @@ export default function Signup() {
                             slotProps={{ htmlInput: { maxLength: 100 } }}
                         />
                         <TextField
-                            label="Email"
+                            label={t('common.email')}
                             type="email"
                             value={form.data.email}
                             onChange={(e) => form.setData('email', e.target.value)}
@@ -162,17 +163,17 @@ export default function Signup() {
                             autoComplete="email"
                         />
                         <TextField
-                            label="Password"
+                            label={t('common.password')}
                             type="password"
                             value={form.data.password}
                             onChange={(e) => form.setData('password', e.target.value)}
                             error={Boolean(form.errors.password)}
-                            helperText={form.errors.password ?? 'At least 8 characters.'}
+                            helperText={form.errors.password ?? t('signup.password_help')}
                             required
                             autoComplete="new-password"
                         />
                         <TextField
-                            label="Password again"
+                            label={t('signup.password_again')}
                             type="password"
                             value={form.data.password_confirmation}
                             onChange={(e) => form.setData('password_confirmation', e.target.value)}
@@ -205,17 +206,17 @@ export default function Signup() {
                                         onChange={(e) => form.setData('terms', e.target.checked)}
                                     />
                                 }
-                                label="I agree to use Chhapo fairly: only for my own shop's printing, and to keep customers' files private."
+                                label={t('signup.terms')}
                                 sx={{ alignItems: 'flex-start', '& .MuiCheckbox-root': { pt: 0.5 } }}
                             />
                             {form.errors.terms && <FormHelperText error>{form.errors.terms}</FormHelperText>}
                         </Box>
 
                         <Button type="submit" variant="contained" size="large" disabled={form.processing} fullWidth>
-                            {form.processing ? 'Creating your shop…' : 'Create my shop'}
+                            {form.processing ? t('signup.creating') : t('signup.create')}
                         </Button>
                         <Typography variant="body2" color="text.secondary" align="center">
-                            Already on Chhapo? <Link href="/login">Sign in</Link>
+                            {t('signup.already')} <Link href="/login">{t('signup.sign_in')}</Link>
                         </Typography>
                     </Stack>
                 </CardContent>

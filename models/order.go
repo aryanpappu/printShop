@@ -85,9 +85,12 @@ type Order struct {
 	BillFiscalYear *string    `json:"bill_fiscal_year"`
 	BillIssuedAt   *time.Time `json:"bill_issued_at"`
 	// CreditAccountID is the udharo account the order was charged to.
-	CreditAccountID *int64    `json:"credit_account_id"`
-	CreatedAt       time.Time `json:"created_at"`
-	UpdatedAt       time.Time `json:"updated_at"`
+	CreditAccountID *int64 `json:"credit_account_id"`
+	// Locale is the language the order was placed in ("en" or "ne"); the
+	// "ready" SMS goes out in it.
+	Locale    string    `json:"locale" db:",default"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 
 	Shop  *Shop       `json:"shop,omitzero" model:"belongs_to"`
 	Items []OrderItem `json:"items,omitzero" model:"has_many"`

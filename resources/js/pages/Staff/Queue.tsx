@@ -43,6 +43,8 @@ import Typography from '@mui/material/Typography';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { digits, t, useT } from '@/i18n';
+import type { TKey } from '@/i18n';
 import ContactCustomer from '@/components/ContactCustomer';
 import { OriginalFileLink, PageRangeChip, PPSheetBlock } from '@/components/files/StaffFileExtras';
 import { StudentChip } from '@/components/OrderDiscount';
@@ -72,26 +74,26 @@ interface Props {
     open_total?: number;
 }
 
-const columns: { status: OrderStatus; title: string; accent: string }[] = [
-    { status: 'PENDING', title: 'New', accent: 'secondary.main' },
-    { status: 'PRINTING', title: 'Printing', accent: 'info.main' },
-    { status: 'READY', title: 'Ready to collect', accent: 'success.main' },
+const columns: { status: OrderStatus; title: TKey; accent: string }[] = [
+    { status: 'PENDING', title: 'queue.col.new', accent: 'secondary.main' },
+    { status: 'PRINTING', title: 'status.PRINTING', accent: 'info.main' },
+    { status: 'READY', title: 'queue.col.ready', accent: 'success.main' },
 ];
 
-const nextStep: Partial<Record<OrderStatus, { status: OrderStatus; label: string; icon: ReactNode }>> = {
-    PENDING: { status: 'PRINTING', label: 'Start printing', icon: <LocalPrintshopIcon /> },
-    PRINTING: { status: 'READY', label: 'Mark ready', icon: <CheckCircleIcon /> },
-    READY: { status: 'COLLECTED', label: 'Collected', icon: <TaskAltIcon /> },
+const nextStep: Partial<Record<OrderStatus, { status: OrderStatus; label: TKey; icon: ReactNode }>> = {
+    PENDING: { status: 'PRINTING', label: 'queue.start_printing', icon: <LocalPrintshopIcon /> },
+    PRINTING: { status: 'READY', label: 'queue.mark_ready', icon: <CheckCircleIcon /> },
+    READY: { status: 'COLLECTED', label: 'status.COLLECTED', icon: <TaskAltIcon /> },
 };
 
-const shortcuts: [string, string][] = [
-    ['N', 'New counter order'],
-    ['/', 'Search orders'],
-    ['← ↑ → ↓', 'Pick an order card'],
-    ['Enter', 'Move the picked order on (start printing, ready, collected)'],
-    ['D', "Download the picked order's files as a ZIP"],
-    ['Esc', 'Clear the pick'],
-    ['?', 'Show these shortcuts'],
+const shortcuts: [string, TKey][] = [
+    ['N', 'queue.new_counter'],
+    ['/', 'queue.key.search'],
+    ['← ↑ → ↓', 'queue.key.pick'],
+    ['Enter', 'queue.key.move'],
+    ['D', 'queue.key.zip'],
+    ['Esc', 'queue.key.clear'],
+    ['?', 'queue.key.help'],
 ];
 
 function update(order: Order, data: { status?: OrderStatus; payment_status?: PaymentStatus }) {
@@ -112,6 +114,7 @@ function typing(target: EventTarget | null) {
 }
 
 export default function Queue({ shop, open, finished, open_total }: Props) {
+    useT();
     usePoll(5000, { only: ['open', 'finished'] });
     const { errors } = usePage().props as { errors?: Record<string, string> };
     const [cancelling, setCancelling] = useState<Order | null>(null);
@@ -154,7 +157,9 @@ export default function Queue({ shop, open, finished, open_total }: Props) {
         if (!isMuted()) beep();
         if (document.visibilityState !== 'visible' || !document.hasFocus()) {
             notify(
-                arrived.length === 1 ? `New order ${arrived[0].code}` : `${arrived.length} new orders`,
+                arrived.length === 1
+                    ? t('queue.notify_single', { code: arrived[0].code })
+                    : t('queue.notify_many', { n: arrived.length }),
                 arrived.length === 1
                     ? `${arrived[0].customer_name}, ${npr(arrived[0].total_paisa)}`
                     : `${shop.name}: ${arrived.map((o) => o.code).join(', ')}`,
@@ -287,7 +292,7 @@ export default function Queue({ shop, open, finished, open_total }: Props) {
         return () => window.removeEventListener('keydown', onKey);
     }, [open, selected, move, dialogOpen, helpOpen]);
 
-    const title = open.length > 0 ? `(${open.length}) Print queue` : 'Print queue';
+    const title = open.length > 0 ? `(${digits(String(open.length))}) ${t('queue.title')}` : t('queue.title');
 
     return (
         <StaffLayout shopName={shop.name}>
@@ -300,7 +305,7 @@ export default function Queue({ shop, open, finished, open_total }: Props) {
             >
                 <Box>
                     <Typography variant="h5" component="h1">
-                        Print queue
+                        {t('queue.title')}
                     </Typography>
                     <Stack direction="row" spacing={1} sx={{ alignItems: 'center', color: 'text.secondary' }}>
                         <Box
@@ -313,17 +318,15 @@ export default function Queue({ shop, open, finished, open_total }: Props) {
                             }}
                         />
                         <Typography variant="body2">
-                            {open.length === 0
-                                ? 'No open orders right now. Live, refreshes every few seconds.'
-                                : `${open.length} open order${open.length === 1 ? '' : 's'}. Live, refreshes every few seconds.`}
+                            {open.length === 0 ? t('queue.none_open') : t('queue.open_count', { count: open.length })}
                         </Typography>
                     </Stack>
                 </Box>
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }} useFlexGap>
-                    <Tooltip title={muted ? 'New-order sound is off' : 'New-order sound is on'}>
+                    <Tooltip title={muted ? t('queue.sound_off') : t('queue.sound_on')}>
                         <IconButton
                             onClick={toggleMuted}
-                            aria-label={muted ? 'Turn on the new-order sound' : 'Mute the new-order sound'}
+                            aria-label={muted ? t('queue.sound_turn_on') : t('queue.sound_mute')}
                             aria-pressed={muted}
                         >
                             {muted ? <VolumeOffIcon /> : <VolumeUpIcon />}
@@ -331,13 +334,13 @@ export default function Queue({ shop, open, finished, open_total }: Props) {
                     </Tooltip>
                     {permission === 'default' && (
                         <Button color="inherit" startIcon={<NotificationsActiveIcon />} onClick={turnOnNotifications}>
-                            Turn on alerts
+                            {t('queue.alerts_on')}
                         </Button>
                     )}
-                    <Tooltip title="Keyboard shortcuts (?)">
+                    <Tooltip title={t('queue.shortcuts_tip')}>
                         <IconButton
                             onClick={() => setHelpOpen(true)}
-                            aria-label="Keyboard shortcuts"
+                            aria-label={t('queue.shortcuts')}
                             sx={{ display: { xs: 'none', md: 'inline-flex' } }}
                         >
                             <KeyboardIcon />
@@ -354,14 +357,14 @@ export default function Queue({ shop, open, finished, open_total }: Props) {
                         }}
                         sx={{ flexGrow: { xs: 1, sm: 0 }, minHeight: 48 }}
                     >
-                        New counter order
+                        {t('queue.new_counter')}
                     </Button>
                 </Stack>
             </Stack>
 
             {open_total !== undefined && open_total > open.length && (
                 <Alert severity="info" sx={{ mb: 2 }}>
-                    Showing the oldest {open.length} of {open_total} open orders. Finish some to see the rest.
+                    {t('queue.showing_oldest', { n: open.length, total: open_total })}
                 </Alert>
             )}
 
@@ -369,17 +372,8 @@ export default function Queue({ shop, open, finished, open_total }: Props) {
                 spacing={1.5}
                 sx={{ mb: shop.accepting_orders === false || errors?.status || permission === 'denied' ? 2.5 : 0 }}
             >
-                {shop.accepting_orders === false && (
-                    <Alert severity="warning">
-                        Online orders are switched off. Customers see a notice when they scan your QR code.
-                    </Alert>
-                )}
-                {permission === 'denied' && (
-                    <Alert severity="info">
-                        Browser alerts are blocked for this site. The sound and the count in the tab title still tell
-                        you about new orders. To get alerts, allow notifications in the browser's site settings.
-                    </Alert>
-                )}
+                {shop.accepting_orders === false && <Alert severity="warning">{t('queue.online_off')}</Alert>}
+                {permission === 'denied' && <Alert severity="info">{t('queue.alerts_blocked')}</Alert>}
                 {errors?.status && <Alert severity="error">{errors.status}</Alert>}
             </Stack>
 
@@ -397,7 +391,7 @@ export default function Queue({ shop, open, finished, open_total }: Props) {
                         <Box
                             component="section"
                             key={column.status}
-                            aria-label={column.title}
+                            aria-label={t(column.title)}
                             sx={{
                                 bgcolor: (theme) => alpha(theme.palette.text.primary, 0.04),
                                 borderRadius: 1.5,
@@ -411,12 +405,12 @@ export default function Queue({ shop, open, finished, open_total }: Props) {
                                 sx={{ alignItems: 'center', justifyContent: 'space-between', px: 0.5, mb: 1.5 }}
                             >
                                 <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>
-                                    {column.title}
+                                    {t(column.title)}
                                 </Typography>
                                 <Chip
                                     size="small"
                                     label={orders.length}
-                                    aria-label={`${orders.length} orders`}
+                                    aria-label={t('queue.order_count', { count: orders.length })}
                                     sx={{ bgcolor: 'background.paper', fontWeight: 700, minWidth: 32 }}
                                 />
                             </Stack>
@@ -427,7 +421,7 @@ export default function Queue({ shop, open, finished, open_total }: Props) {
                                         color="text.disabled"
                                         sx={{ textAlign: 'center', py: 4 }}
                                     >
-                                        Nothing here
+                                        {t('queue.nothing')}
                                     </Typography>
                                 )}
                                 {orders.map((order) => (
@@ -447,22 +441,22 @@ export default function Queue({ shop, open, finished, open_total }: Props) {
 
             <Box component="section" sx={{ mt: 5 }}>
                 <Typography variant="h6" component="h2" sx={{ mb: 1.5 }}>
-                    Finished in the last 24 hours
+                    {t('queue.finished')}
                 </Typography>
                 {finished.length === 0 ? (
                     <Typography variant="body2" color="text.disabled">
-                        None yet.
+                        {t('queue.none_yet')}
                     </Typography>
                 ) : (
                     <TableContainer component={Paper} variant="outlined">
                         <Table size="small" sx={{ minWidth: 520 }}>
                             <TableHead>
                                 <TableRow>
-                                    <TableCell>Code</TableCell>
-                                    <TableCell>Customer</TableCell>
-                                    <TableCell>Status</TableCell>
-                                    <TableCell align="right">Total</TableCell>
-                                    <TableCell align="right">Payment</TableCell>
+                                    <TableCell>{t('common.code')}</TableCell>
+                                    <TableCell>{t('common.customer')}</TableCell>
+                                    <TableCell>{t('common.status')}</TableCell>
+                                    <TableCell align="right">{t('common.total')}</TableCell>
+                                    <TableCell align="right">{t('common.payment')}</TableCell>
                                 </TableRow>
                             </TableHead>
                             <TableBody>
@@ -478,7 +472,7 @@ export default function Queue({ shop, open, finished, open_total }: Props) {
                                             {order.source === 'counter' && (
                                                 <Chip
                                                     size="small"
-                                                    label="Counter"
+                                                    label={t('common.counter')}
                                                     variant="outlined"
                                                     sx={{ ml: 1, fontFamily: 'inherit' }}
                                                 />
@@ -498,7 +492,7 @@ export default function Queue({ shop, open, finished, open_total }: Props) {
                                                 color: order.payment_status === 'PAID' ? 'success.main' : 'error.main',
                                             }}
                                         >
-                                            {order.payment_status === 'PAID' ? 'Paid' : 'Unpaid'}
+                                            {order.payment_status === 'PAID' ? t('common.paid') : t('common.unpaid')}
                                         </TableCell>
                                     </TableRow>
                                 ))}
@@ -516,18 +510,20 @@ export default function Queue({ shop, open, finished, open_total }: Props) {
                 maxWidth="xs"
                 slotProps={{ transition: { onExited: () => setCancelling(null) } }}
             >
-                <DialogTitle id="cancel-order-title">Cancel order {cancelling?.code}?</DialogTitle>
+                <DialogTitle id="cancel-order-title">
+                    {t('queue.cancel_title', { code: cancelling?.code ?? '' })}
+                </DialogTitle>
                 <DialogContent>
                     <DialogContentText>
-                        {cancelling?.customer_name}'s order will be removed from the queue. This can't be undone.
+                        {t('queue.cancel_body', { name: cancelling?.customer_name ?? '' })}
                     </DialogContentText>
                 </DialogContent>
                 <DialogActions sx={{ px: 3, pb: 2 }}>
                     <Button color="inherit" onClick={() => setDialogOpen(false)} autoFocus>
-                        Keep order
+                        {t('queue.keep')}
                     </Button>
                     <Button variant="contained" color="error" onClick={confirmCancel}>
-                        Cancel order
+                        {t('queue.cancel_order')}
                     </Button>
                 </DialogActions>
             </Dialog>
@@ -539,7 +535,7 @@ export default function Queue({ shop, open, finished, open_total }: Props) {
                 fullWidth
                 maxWidth="xs"
             >
-                <DialogTitle id="shortcuts-title">Keyboard shortcuts</DialogTitle>
+                <DialogTitle id="shortcuts-title">{t('queue.shortcuts')}</DialogTitle>
                 <DialogContent>
                     <Table size="small">
                         <TableBody>
@@ -562,7 +558,7 @@ export default function Queue({ shop, open, finished, open_total }: Props) {
                                             {keys}
                                         </Box>
                                     </TableCell>
-                                    <TableCell sx={{ pr: 0 }}>{what}</TableCell>
+                                    <TableCell sx={{ pr: 0 }}>{t(what)}</TableCell>
                                 </TableRow>
                             ))}
                         </TableBody>
@@ -570,7 +566,7 @@ export default function Queue({ shop, open, finished, open_total }: Props) {
                 </DialogContent>
                 <DialogActions sx={{ px: 3, pb: 2 }}>
                     <Button onClick={() => setHelpOpen(false)} autoFocus>
-                        Close
+                        {t('common.close')}
                     </Button>
                 </DialogActions>
             </Dialog>
@@ -654,7 +650,7 @@ function OrderCard({
                                 <Chip
                                     size="small"
                                     icon={<StorefrontIcon />}
-                                    label="Counter"
+                                    label={t('common.counter')}
                                     variant="outlined"
                                     sx={{ fontWeight: 600 }}
                                 />
@@ -688,7 +684,7 @@ function OrderCard({
                         >
                             <MuiLink
                                 href={`/staff/orders/${order.id}/files/${item.id}`}
-                                title="Download file"
+                                title={t('queue.download_file')}
                                 variant="body2"
                                 sx={{ display: 'flex', alignItems: 'center', gap: 0.75, fontWeight: 600, minWidth: 0 }}
                             >
@@ -697,13 +693,13 @@ function OrderCard({
                                     component="span"
                                     sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
                                 >
-                                    {item.upload?.original_name ?? 'File'}
+                                    {item.upload?.original_name ?? t('common.file')}
                                 </Box>
                                 <DownloadIcon sx={{ fontSize: 18, ml: 'auto', flexShrink: 0 }} />
                             </MuiLink>
                             <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.25 }}>
-                                {item.page_count}p × {item.copies} · {colorLabels[item.color_mode]} ·{' '}
-                                {sidesLabels[item.sides]}
+                                {t('queue.pages_short', { n: item.page_count })} × {digits(String(item.copies))} ·{' '}
+                                {colorLabels[item.color_mode]} · {sidesLabels[item.sides]}
                                 {item.binding !== 'NONE' && ` · ${bindingLabels[item.binding]}`}
                             </Typography>
                             <PageRangeChip item={item} />
@@ -725,8 +721,10 @@ function OrderCard({
                                 sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 0.75 }}
                             >
                                 <PhotoLibraryIcon sx={{ fontSize: 18, color: 'secondary.dark' }} />
-                                Photo sheet: {photos.length} photos on {order.collage_sheets} sheet
-                                {order.collage_sheets === 1 ? '' : 's'}
+                                {t('queue.photo_sheet', {
+                                    photos: t('order.photo_count', { count: photos.length }),
+                                    sheets: t('order.sheet_count', { count: order.collage_sheets }),
+                                })}
                             </Typography>
                             <Stack
                                 direction="row"
@@ -740,7 +738,7 @@ function OrderCard({
                                         variant="caption"
                                         sx={{ fontWeight: 600 }}
                                     >
-                                        Photo {i + 1}
+                                        {t('queue.photo_n', { n: i + 1 })}
                                     </MuiLink>
                                 ))}
                             </Stack>
@@ -754,7 +752,7 @@ function OrderCard({
                             href={zipUrl(order)}
                             sx={{ alignSelf: 'flex-start' }}
                         >
-                            Download all ({documents.length + photos.length} files)
+                            {t('queue.download_all', { n: documents.length + photos.length })}
                         </Button>
                     )}
                 </Stack>
@@ -765,7 +763,7 @@ function OrderCard({
                         icon={<StickyNote2Icon fontSize="small" />}
                         sx={{ mt: 1, py: 0, '& .MuiAlert-message': { fontSize: 13 } }}
                     >
-                        Note: {order.note}
+                        {t('queue.note', { note: order.note })}
                     </Alert>
                 )}
 
@@ -783,10 +781,10 @@ function OrderCard({
                         clickable
                         onClick={() => update(order, { payment_status: paid ? 'UNPAID' : 'PAID' })}
                         icon={paid ? <CheckCircleIcon /> : undefined}
-                        label={paid ? 'Paid' : 'Mark paid'}
+                        label={paid ? t('common.paid') : t('queue.mark_paid')}
                         color={paid ? 'success' : 'error'}
                         variant={paid ? 'filled' : 'outlined'}
-                        title={paid ? 'Paid. Click to mark unpaid' : 'Mark this order as paid'}
+                        title={paid ? t('queue.paid_tip') : t('queue.mark_paid_tip')}
                         sx={{ fontWeight: 700, height: 36, px: 0.5 }}
                     />
                 </Stack>
@@ -810,7 +808,7 @@ function OrderCard({
                         onClick={() => update(order, { status: next.status })}
                         sx={{ minHeight: 48 }}
                     >
-                        {next.label}
+                        {t(next.label)}
                     </Button>
                 )}
                 <Button
@@ -819,7 +817,7 @@ function OrderCard({
                     onClick={() => onCancel(order)}
                     sx={{ color: 'text.secondary', flexShrink: 0, minHeight: 48 }}
                 >
-                    Cancel
+                    {t('common.cancel')}
                 </Button>
             </CardActions>
         </Card>

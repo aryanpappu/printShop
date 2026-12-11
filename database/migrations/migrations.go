@@ -37,4 +37,5 @@ var All = []db.Migration{
 	{Name: "2026_12_13_300004_add_status_to_shops_table", Run: addStatusToShops},
 	{Name: "2026_12_13_300005_add_two_factor_to_users_table", Run: addTwoFactorToUsers},
 	{Name: "2026_12_13_300006_create_audit_logs_table", Run: createAuditLogsTable},
+	{Name: "2026_12_14_100001_add_locale_to_orders_table", Run: addLocaleToOrdersTable},
 }

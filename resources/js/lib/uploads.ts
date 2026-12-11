@@ -1,3 +1,4 @@
+import { formatNumber, getLocale, t } from '@/i18n';
 import type { Upload } from '@/types';
 
 export const acceptedTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
@@ -47,8 +48,8 @@ export function typeOf(file: File): string {
 }
 
 export function formatSize(bytes: number): string {
-    if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    if (bytes < 1024 * 1024) return `${formatNumber(Math.max(1, Math.round(bytes / 1024)))} KB`;
+    return `${formatNumber(Number((bytes / (1024 * 1024)).toFixed(1)))} MB`;
 }
 
 // checkFile catches what the server would refuse before any data is sent, so
@@ -56,17 +57,15 @@ export function formatSize(bytes: number): string {
 export function checkFile(file: File, allowed: string[], maxKilobytes: number): string | null {
     if (!allowed.includes(typeOf(file))) {
         if (officeTypes.includes(typeOf(file))) {
-            return 'This shop can’t print Word or PowerPoint files online. Please save it as a PDF and add that.';
+            return t('upload.no_office');
         }
         if (allowed.includes(officeTypes[0])) {
-            return 'This type of file can’t be printed here. Please choose a PDF, Word, PowerPoint, JPG, PNG or WebP file.';
+            return t('upload.type_office');
         }
-        return allowed.includes('application/pdf')
-            ? 'This type of file can’t be printed here. Please choose a PDF, JPG, PNG or WebP.'
-            : 'Please choose a JPG, PNG or WebP photo.';
+        return allowed.includes('application/pdf') ? t('upload.type_pdf') : t('upload.type_photo');
     }
     if (file.size > maxKilobytes * 1024) {
-        return `This file is ${formatSize(file.size)}. Files can be up to ${formatSize(maxKilobytes * 1024)}.`;
+        return t('upload.too_big', { size: formatSize(file.size), max: formatSize(maxKilobytes * 1024) });
     }
     return null;
 }
@@ -124,11 +123,11 @@ function messageFor(status: number, json: Record<string, unknown> | null): strin
     const first = (value: string[] | string | undefined) => (Array.isArray(value) ? value[0] : value);
     const serverMessage = first(errors.file) ?? first(errors.shop);
 
-    if (status === 413) return 'This file is too big to upload. Please choose a smaller file.';
-    if (status === 429) return 'Too many uploads in a short time. Wait a minute, then tap Retry.';
+    if (status === 413) return t('upload.http_413');
+    if (status === 429) return t('upload.http_429');
     if (serverMessage) return serverMessage;
-    if (status >= 500) return 'The shop’s server had a problem. Please tap Retry.';
-    return 'Upload failed. Please tap Retry.';
+    if (status >= 500) return t('upload.http_500');
+    return t('upload.failed');
 }
 
 // uploadFile sends one file to the shop and reports progress from 0 to 1.
@@ -138,6 +137,7 @@ export function uploadFile(slug: string, file: File, onProgress: (fraction: numb
         const request = new XMLHttpRequest();
         request.open('POST', `/api/shops/${encodeURIComponent(slug)}/uploads`);
         request.setRequestHeader('Accept', 'application/json');
+        request.setRequestHeader('X-Locale', getLocale());
         const token = xsrfToken();
         if (token) request.setRequestHeader('X-XSRF-TOKEN', token);
 
@@ -157,7 +157,7 @@ export function uploadFile(slug: string, file: File, onProgress: (fraction: numb
                 reject(new UploadError(messageFor(request.status, json)));
             }
         };
-        request.onerror = () => reject(new UploadError('Upload failed. Check your internet connection and tap Retry.'));
+        request.onerror = () => reject(new UploadError(t('upload.offline')));
         request.ontimeout = request.onerror;
 
         const body = new FormData();
@@ -203,12 +203,14 @@ export async function waitForConversion(slug: string, upload: Upload, stopped: (
         try {
             const response = await fetch(
                 `/api/shops/${encodeURIComponent(slug)}/uploads/${encodeURIComponent(upload.id)}`,
-                { headers: { Accept: 'application/json' }, credentials: 'same-origin', cache: 'no-store' },
+                {
+                    headers: { Accept: 'application/json', 'X-Locale': getLocale() },
+                    credentials: 'same-origin',
+                    cache: 'no-store',
+                },
             );
             if (response.status === 404) {
-                throw new UploadError(
-                    'This file is no longer on the shop’s server. Please tap Retry to send it again.',
-                );
+                throw new UploadError(t('upload.gone'));
             }
             if (!response.ok) throw new Error(`status ${response.status}`);
             const latest = (await response.json()) as Upload;
@@ -220,7 +222,7 @@ export async function waitForConversion(slug: string, upload: Upload, stopped: (
             // more slowly, for about two minutes before giving up.
             misses++;
             if (misses > 8) {
-                throw new UploadError('We lost touch with the shop while your file was converting. Please tap Retry.');
+                throw new UploadError(t('upload.lost'));
             }
         }
     }

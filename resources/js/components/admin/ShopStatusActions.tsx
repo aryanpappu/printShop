@@ -9,9 +9,15 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import type { FormEvent } from 'react';
 
+import { t } from '@/i18n';
+import type { TKey } from '@/i18n';
 import type { ShopStatus } from '@/types';
 
-const labels: Record<ShopStatus, string> = { pending: 'Waiting', active: 'Active', suspended: 'Suspended' };
+const labels: Record<ShopStatus, TKey> = {
+    pending: 'admin.status.pending',
+    active: 'admin.status.active',
+    suspended: 'admin.status.suspended',
+};
 
 /**
  * A shop's approval state with the button that changes it: a shop that
@@ -23,10 +29,10 @@ export function ShopStatusControl({ shop }: { shop: { slug: string; name: string
     const set = (next: 'active' | 'suspended') => {
         const question =
             next === 'suspended'
-                ? `Suspend ${shop.name}? Its customers can't order online until you reactivate it.`
+                ? t('admin.suspend_confirm', { name: shop.name })
                 : status === 'pending'
-                  ? `Approve ${shop.name}? It starts taking online orders.`
-                  : `Reactivate ${shop.name}?`;
+                  ? t('admin.approve_confirm', { name: shop.name })
+                  : t('admin.reactivate_confirm', { name: shop.name });
         if (!window.confirm(question)) return;
         router.put(`/admin/shops/${shop.slug}/status`, { status: next }, { preserveScroll: true });
     };
@@ -42,17 +48,17 @@ export function ShopStatusControl({ shop }: { shop: { slug: string; name: string
         >
             <Chip
                 size="small"
-                label={labels[status]}
+                label={t(labels[status])}
                 color={status === 'active' ? 'success' : status === 'pending' ? 'warning' : 'default'}
                 variant={status === 'active' ? 'outlined' : 'filled'}
             />
             {status === 'active' ? (
                 <Button size="small" color="error" onClick={() => set('suspended')}>
-                    Suspend
+                    {t('admin.suspend')}
                 </Button>
             ) : (
                 <Button size="small" onClick={() => set('active')}>
-                    {status === 'pending' ? 'Approve' : 'Reactivate'}
+                    {status === 'pending' ? t('admin.approve') : t('admin.reactivate')}
                 </Button>
             )}
         </Stack>
@@ -65,11 +71,7 @@ export function PlatformTools() {
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
-        if (
-            !window.confirm(
-                `Turn off two-step sign-in for ${form.data.email}? They sign in with their password alone until they turn it on again.`,
-            )
-        ) {
+        if (!window.confirm(t('admin.tf_confirm', { email: form.data.email }))) {
             return;
         }
         form.post('/admin/two-factor/reset', { preserveScroll: true, onSuccess: () => form.reset() });
@@ -81,19 +83,18 @@ export function PlatformTools() {
                 <Stack spacing={2}>
                     <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1}>
                         <Typography variant="h6" component="h2">
-                            Platform tools
+                            {t('admin.tools')}
                         </Typography>
                         <Button size="small" startIcon={<HistoryIcon />} href="/admin/activity">
-                            Activity log
+                            {t('admin.activity_log')}
                         </Button>
                     </Stack>
                     <Stack component="form" spacing={1.5} onSubmit={submit} noValidate>
                         <Typography variant="body2" color="text.secondary">
-                            Lost phone? Turn off a member&apos;s two-step sign-in after you&apos;ve checked who they
-                            are. It&apos;s recorded in the activity log.
+                            {t('admin.lost_phone')}
                         </Typography>
                         <TextField
-                            label="Member's email"
+                            label={t('admin.member_email')}
                             type="email"
                             size="small"
                             value={form.data.email}
@@ -107,7 +108,7 @@ export function PlatformTools() {
                             color="error"
                             disabled={form.processing || form.data.email.trim() === ''}
                         >
-                            Turn off two-step sign-in
+                            {t('twofactor.turn_off_full')}
                         </Button>
                     </Stack>
                 </Stack>

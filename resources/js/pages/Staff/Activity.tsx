@@ -18,6 +18,8 @@ import Typography from '@mui/material/Typography';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 
+import { t, useT } from '@/i18n';
+import type { TKey } from '@/i18n';
 import StaffLayout from '@/layouts/StaffLayout';
 import { shopDateTime } from '@/lib/dates';
 import type { Shop } from '@/types';
@@ -60,48 +62,48 @@ interface Props {
     shops?: Option[];
 }
 
-const groupLabels: Record<string, string> = {
-    order: 'Orders',
-    settings: 'Settings & prices',
-    service: 'Services',
-    expense: 'Expenses',
-    team: 'Team',
-    account: 'Accounts',
-    two_factor: 'Two-step sign-in',
-    auth: 'Sign-ins',
-    shop: 'Shops',
+const groupLabels: Record<string, TKey> = {
+    order: 'activity.group.order',
+    settings: 'activity.group.settings',
+    service: 'activity.group.service',
+    expense: 'activity.group.expense',
+    team: 'activity.group.team',
+    account: 'activity.group.account',
+    two_factor: 'activity.group.two_factor',
+    auth: 'activity.group.auth',
+    shop: 'activity.group.shop',
 };
 
-const actionLabels: Record<string, string> = {
-    'order.status': 'Changed an order’s status',
-    'order.payment': 'Changed an order’s payment',
-    'order.counter': 'Entered a counter order',
-    'settings.prices': 'Changed prices',
-    'settings.updated': 'Changed shop settings',
-    'settings.discounts': 'Changed discounts',
-    'service.created': 'Added a service',
-    'service.updated': 'Changed a service',
-    'service.deleted': 'Removed a service',
-    'expense.created': 'Recorded an expense',
-    'expense.deleted': 'Deleted an expense',
-    'team.added': 'Added a team member',
-    'team.updated': 'Changed a team member',
-    'team.removed': 'Removed a team member',
-    'team.password_reset': 'Reset a team member’s password',
-    'account.updated': 'Changed account details',
-    'account.password': 'Changed their password',
-    'two_factor.enabled': 'Turned on two-step sign-in',
-    'two_factor.disabled': 'Turned off two-step sign-in',
-    'two_factor.reset_by_admin': 'Turned off a member’s two-step sign-in',
-    'two_factor.recovery_codes': 'Made new recovery codes',
-    'two_factor.recovery_used': 'Signed in with a recovery code',
-    'auth.login': 'Signed in',
-    'auth.login_failed': 'Failed sign-in',
-    'auth.two_factor_failed': 'Wrong two-step code',
-    'shop.signup': 'Signed up a new shop',
-    'shop.approved': 'Approved a shop',
-    'shop.suspended': 'Suspended a shop',
-    'shop.online_orders': 'Switched online orders',
+const actionLabels: Record<string, TKey> = {
+    'order.status': 'activity.action.order.status',
+    'order.payment': 'activity.action.order.payment',
+    'order.counter': 'activity.action.order.counter',
+    'settings.prices': 'activity.action.settings.prices',
+    'settings.updated': 'activity.action.settings.updated',
+    'settings.discounts': 'activity.action.settings.discounts',
+    'service.created': 'activity.action.service.created',
+    'service.updated': 'activity.action.service.updated',
+    'service.deleted': 'activity.action.service.deleted',
+    'expense.created': 'activity.action.expense.created',
+    'expense.deleted': 'activity.action.expense.deleted',
+    'team.added': 'activity.action.team.added',
+    'team.updated': 'activity.action.team.updated',
+    'team.removed': 'activity.action.team.removed',
+    'team.password_reset': 'activity.action.team.password_reset',
+    'account.updated': 'activity.action.account.updated',
+    'account.password': 'activity.action.account.password',
+    'two_factor.enabled': 'activity.action.two_factor.enabled',
+    'two_factor.disabled': 'activity.action.two_factor.disabled',
+    'two_factor.reset_by_admin': 'activity.action.two_factor.reset_by_admin',
+    'two_factor.recovery_codes': 'activity.action.two_factor.recovery_codes',
+    'two_factor.recovery_used': 'activity.action.two_factor.recovery_used',
+    'auth.login': 'activity.action.auth.login',
+    'auth.login_failed': 'activity.action.auth.login_failed',
+    'auth.two_factor_failed': 'activity.action.auth.two_factor_failed',
+    'shop.signup': 'activity.action.shop.signup',
+    'shop.approved': 'activity.action.shop.approved',
+    'shop.suspended': 'activity.action.shop.suspended',
+    'shop.online_orders': 'activity.action.shop.online_orders',
 };
 
 function show(value: unknown): string {
@@ -136,6 +138,7 @@ function query(filters: Filters, page?: number): Record<string, string> {
 }
 
 export default function Activity({ entries, filters, groups, members, admin, shop, shops = [] }: Props) {
+    useT();
     const [form, setForm] = useState<Filters>(filters);
     useEffect(() => setForm(filters), [filters]);
 
@@ -149,17 +152,15 @@ export default function Activity({ entries, filters, groups, members, admin, sho
     };
 
     return (
-        <StaffLayout shopName={shop?.name ?? 'All shops'}>
-            <Head title="Activity" />
+        <StaffLayout shopName={shop?.name ?? t('activity.all_shops')}>
+            <Head title={t('nav.activity')} />
 
             <Box sx={{ mb: 2.5 }}>
                 <Typography variant="h5" component="h1">
-                    Activity
+                    {t('nav.activity')}
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                    {admin
-                        ? 'What happened across every shop: sign-ins, changes and approvals.'
-                        : 'Who changed what in your shop. Kept for a year.'}
+                    {admin ? t('activity.lead_admin') : t('activity.lead')}
                 </Typography>
             </Box>
 
@@ -178,7 +179,7 @@ export default function Activity({ entries, filters, groups, members, admin, sho
                         <TextField
                             type="date"
                             size="small"
-                            label="From"
+                            label={t('reports.from')}
                             value={form.from}
                             onChange={(e) => setForm({ ...form, from: e.target.value })}
                             slotProps={{ inputLabel: { shrink: true } }}
@@ -186,7 +187,7 @@ export default function Activity({ entries, filters, groups, members, admin, sho
                         <TextField
                             type="date"
                             size="small"
-                            label="To"
+                            label={t('reports.to')}
                             value={form.to}
                             onChange={(e) => setForm({ ...form, to: e.target.value })}
                             slotProps={{ inputLabel: { shrink: true } }}
@@ -194,14 +195,14 @@ export default function Activity({ entries, filters, groups, members, admin, sho
                         <TextField
                             select
                             size="small"
-                            label="What"
+                            label={t('activity.what')}
                             value={form.group}
                             onChange={(e) => setForm({ ...form, group: e.target.value })}
                         >
-                            <MenuItem value="">Everything</MenuItem>
+                            <MenuItem value="">{t('activity.everything')}</MenuItem>
                             {groups.map((group) => (
                                 <MenuItem key={group} value={group}>
-                                    {groupLabels[group] ?? group}
+                                    {groupLabels[group] ? t(groupLabels[group]) : group}
                                 </MenuItem>
                             ))}
                         </TextField>
@@ -209,11 +210,11 @@ export default function Activity({ entries, filters, groups, members, admin, sho
                             <TextField
                                 select
                                 size="small"
-                                label="Shop"
+                                label={t('activity.shop')}
                                 value={form.shop}
                                 onChange={(e) => setForm({ ...form, shop: e.target.value })}
                             >
-                                <MenuItem value="">All shops</MenuItem>
+                                <MenuItem value="">{t('activity.all_shops')}</MenuItem>
                                 {shops.map((s) => (
                                     <MenuItem key={s.id} value={String(s.id)}>
                                         {s.name}
@@ -224,11 +225,11 @@ export default function Activity({ entries, filters, groups, members, admin, sho
                             <TextField
                                 select
                                 size="small"
-                                label="Who"
+                                label={t('activity.who')}
                                 value={form.user}
                                 onChange={(e) => setForm({ ...form, user: e.target.value })}
                             >
-                                <MenuItem value="">Anyone</MenuItem>
+                                <MenuItem value="">{t('activity.anyone')}</MenuItem>
                                 {members.map((m) => (
                                     <MenuItem key={m.id} value={String(m.id)}>
                                         {m.name}
@@ -238,7 +239,7 @@ export default function Activity({ entries, filters, groups, members, admin, sho
                         )}
                         <Box sx={{ display: { xs: 'none', lg: 'block' } }} />
                         <Button type="submit" variant="contained">
-                            Show
+                            {t('reports.show')}
                         </Button>
                     </Box>
                 </CardContent>
@@ -246,18 +247,18 @@ export default function Activity({ entries, filters, groups, members, admin, sho
 
             {entries.data.length === 0 ? (
                 <Typography variant="body2" color="text.disabled">
-                    Nothing recorded in these days.
+                    {t('activity.none')}
                 </Typography>
             ) : (
                 <TableContainer component={Paper} variant="outlined">
                     <Table size="small" sx={{ minWidth: 640 }}>
                         <TableHead>
                             <TableRow>
-                                <TableCell>When</TableCell>
-                                <TableCell>Who</TableCell>
-                                {admin && <TableCell>Shop</TableCell>}
-                                <TableCell>What</TableCell>
-                                <TableCell>Network</TableCell>
+                                <TableCell>{t('activity.when')}</TableCell>
+                                <TableCell>{t('activity.who')}</TableCell>
+                                {admin && <TableCell>{t('activity.shop')}</TableCell>}
+                                <TableCell>{t('activity.what')}</TableCell>
+                                <TableCell>{t('activity.network')}</TableCell>
                             </TableRow>
                         </TableHead>
                         <TableBody>
@@ -276,7 +277,7 @@ export default function Activity({ entries, filters, groups, members, admin, sho
                                                 color: entry.action.endsWith('failed') ? 'error.main' : 'text.primary',
                                             }}
                                         >
-                                            {actionLabels[entry.action] ?? entry.action}
+                                            {actionLabels[entry.action] ? t(actionLabels[entry.action]) : entry.action}
                                         </Typography>
                                         {entry.details && (
                                             <Typography

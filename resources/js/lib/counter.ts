@@ -1,26 +1,28 @@
-import { npr } from '@/lib/format';
+import { getLocale, isLocale, latinDigits, t, translate } from '@/i18n';
+import type { Locale } from '@/i18n';
+import { npr, translatedLabels } from '@/lib/format';
 import type { Order, ServiceUnit } from '@/types';
 
 /** The Orders page focuses its search box once when it finds this flag. */
 export const FOCUS_SEARCH_KEY = 'chhapo.orders.focusSearch';
 
-export const unitLabels: Record<ServiceUnit, string> = {
-    page: 'page',
-    piece: 'piece',
-    set: 'set',
-    photo: 'photo',
-    hour: 'hour',
-    form: 'form',
-};
+export const unitLabels = translatedLabels<ServiceUnit>({
+    page: 'unit.page',
+    piece: 'unit.piece',
+    set: 'unit.set',
+    photo: 'unit.photo',
+    hour: 'unit.hour',
+    form: 'unit.form',
+});
 
 /** "Rs 30 per piece" */
 export function perUnit(paisa: number, unit: ServiceUnit): string {
-    return `${npr(paisa)} per ${unitLabels[unit]}`;
+    return t('unit.per', { price: npr(paisa), unit: unitLabels[unit] });
 }
 
 /** "2 pieces" */
 export function quantityLabel(quantity: number, unit: ServiceUnit): string {
-    return `${quantity} ${unitLabels[unit]}${quantity === 1 ? '' : 's'}`;
+    return t(`unit.count.${unit}`, { count: quantity });
 }
 
 /**
@@ -28,7 +30,8 @@ export function quantityLabel(quantity: number, unit: ServiceUnit): string {
  * else, such as "1,50" or "-3", is null, so a typo never becomes Rs 0.
  */
 export function parseRupees(text: string): number | null {
-    const match = /^\s*(\d{1,6})(?:\.(\d{1,2}))?\s*$/.exec(text);
+    // Nepali digits (३०) are typed on Nepali keyboards; read them as 0-9.
+    const match = /^\s*(\d{1,6})(?:\.(\d{1,2}))?\s*$/.exec(latinDigits(text));
     if (!match) return null;
     return Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
 }
@@ -50,21 +53,33 @@ export function mobileNumber(phone: string): string | null {
     return null;
 }
 
-/** The prefilled message staff send from their own phone. */
+const rupees = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 });
+
+/**
+ * The prefilled message staff send from their own phone, in the language
+ * the customer placed the order in (or the staff's own for a counter order
+ * with none).
+ */
 export function customerMessage(order: Order, shopName: string): string {
-    const greeting =
-        order.customer_name && order.customer_name !== 'Walk-in' ? `Namaste ${order.customer_name}, ` : 'Namaste, ';
-    const total = `Total ${npr(order.total_paisa)}${order.payment_status === 'PAID' ? ' (paid)' : ''}.`;
+    const locale: Locale = isLocale(order.locale) ? order.locale : getLocale();
+    const m = (key: Parameters<typeof translate>[1], vars?: Record<string, string>) => translate(locale, key, vars);
+    const amount = rupees.format(order.total_paisa / 100);
+    const named = order.customer_name && order.customer_name !== 'Walk-in';
+    const greeting = named ? m('message.greeting_named', { name: order.customer_name }) : m('message.greeting');
+    const total = m(order.payment_status === 'PAID' ? 'message.total_paid' : 'message.total', {
+        amount: locale === 'ne' ? `रु. ${amount}` : `Rs ${amount}`,
+    });
+    const vars = { code: order.code, shop: shopName };
 
     switch (order.status) {
         case 'READY':
-            return `${greeting}your order ${order.code} at ${shopName} is ready to collect. ${total}`;
+            return `${greeting} ${m('message.ready', vars)} ${total}`;
         case 'PRINTING':
-            return `${greeting}we're printing your order ${order.code} at ${shopName} now. ${total}`;
+            return `${greeting} ${m('message.printing', vars)} ${total}`;
         case 'PENDING':
-            return `${greeting}we've got your order ${order.code} at ${shopName}. ${total}`;
+            return `${greeting} ${m('message.pending', vars)} ${total}`;
         default:
-            return `${greeting}this is ${shopName} about your order ${order.code}.`;
+            return `${greeting} ${m('message.other', vars)}`;
     }
 }
 

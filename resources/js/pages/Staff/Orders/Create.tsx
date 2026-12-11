@@ -27,6 +27,8 @@ import Typography from '@mui/material/Typography';
 import { useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent, MouseEvent } from 'react';
 
+import { getLocale, t, useT } from '@/i18n';
+import type { TKey } from '@/i18n';
 import StaffLayout from '@/layouts/StaffLayout';
 import { perUnit } from '@/lib/counter';
 import { bindingLabels, colorLabels, npr, paperLabels, sidesLabels } from '@/lib/format';
@@ -54,10 +56,10 @@ const defaults: PrintSettings = { copies: 1, color_mode: 'BW', sides: 'SINGLE', 
 const accept = 'application/pdf,image/jpeg,image/png,image/webp';
 const MAX_QUANTITY = 10000;
 
-const startOptions: { value: StartAs; label: string; hint: string }[] = [
-    { value: 'PENDING', label: 'Add to queue', hint: 'It goes in the New column to do later.' },
-    { value: 'READY', label: 'Ready', hint: 'Done, waiting for the customer. Texts them if a phone is given.' },
-    { value: 'COLLECTED', label: 'Done now', hint: 'Handed over at the counter.' },
+const startOptions: { value: StartAs; label: TKey; hint: TKey }[] = [
+    { value: 'PENDING', label: 'counter.start.queue', hint: 'counter.start.queue_hint' },
+    { value: 'READY', label: 'status.READY', hint: 'counter.start.ready_hint' },
+    { value: 'COLLECTED', label: 'counter.start.done', hint: 'counter.start.done_hint' },
 ];
 
 async function uploadFile(slug: string, file: File): Promise<Upload> {
@@ -67,21 +69,22 @@ async function uploadFile(slug: string, file: File): Promise<Upload> {
     const response = await fetch(`/api/shops/${slug}/uploads`, {
         method: 'POST',
         body,
-        headers: { Accept: 'application/json' },
+        headers: { Accept: 'application/json', 'X-Locale': getLocale() },
     });
     const json = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-        if (response.status === 413) throw new Error('This file is too large. The limit is 25 MB.');
-        if (response.status === 429) throw new Error('Too many uploads at once. Wait a minute and try again.');
+        if (response.status === 413) throw new Error(t('counter.too_large'));
+        if (response.status === 429) throw new Error(t('counter.too_many'));
         const message = json?.errors?.file?.[0] ?? json?.message;
-        throw new Error(message || 'Upload failed. Please try again.');
+        throw new Error(message || t('counter.upload_failed'));
     }
 
     return json as Upload;
 }
 
 export default function CounterOrderCreate({ shop, services, prices }: Props) {
+    useT();
     const [quantities, setQuantities] = useState<Record<number, number>>({});
     const [filter, setFilter] = useState('');
     const [files, setFiles] = useState<FileLine[]>([]);
@@ -131,7 +134,7 @@ export default function CounterOrderCreate({ shop, services, prices }: Props) {
             key: crypto.randomUUID(),
             name: file.name,
             settings: { ...defaults },
-            error: file.size > 25 * 1024 * 1024 ? 'This file is too large. The limit is 25 MB.' : undefined,
+            error: file.size > 25 * 1024 * 1024 ? t('counter.too_large') : undefined,
         }));
         setFiles((list) => [...list, ...entries]);
 
@@ -143,7 +146,7 @@ export default function CounterOrderCreate({ shop, services, prices }: Props) {
                     const upload = await uploadFile(shop.slug, file);
                     setFiles((list) => list.map((f) => (f.key === key ? { ...f, upload } : f)));
                 } catch (error) {
-                    const message = error instanceof Error ? error.message : 'Upload failed.';
+                    const message = error instanceof Error ? error.message : t('counter.upload_failed');
                     setFiles((list) => list.map((f) => (f.key === key ? { ...f, error: message } : f)));
                 }
             }),
@@ -185,16 +188,12 @@ export default function CounterOrderCreate({ shop, services, prices }: Props) {
     };
 
     const nothing = chosen.length === 0 && readyFiles.length === 0;
-    const blocker = uploading
-        ? 'Wait for the files to finish uploading'
-        : nothing
-          ? 'Pick a service or add a file'
-          : null;
+    const blocker = uploading ? t('counter.wait_uploads') : nothing ? t('counter.pick_something') : null;
     const errorList = Object.entries(errors);
 
     return (
         <StaffLayout shopName={shop.name}>
-            <Head title="New counter order" />
+            <Head title={t('queue.new_counter')} />
 
             <Button
                 href="/staff"
@@ -207,15 +206,15 @@ export default function CounterOrderCreate({ shop, services, prices }: Props) {
                 size="small"
                 sx={{ mb: 1, color: 'text.secondary' }}
             >
-                Print queue
+                {t('queue.title')}
             </Button>
 
             <Box sx={{ mb: 2.5 }}>
                 <Typography variant="h5" component="h1">
-                    New counter order
+                    {t('queue.new_counter')}
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                    For walk-in jobs: a paper to photocopy, a pen drive, a file sent on Viber or WhatsApp.
+                    {t('counter.lead')}
                 </Typography>
             </Box>
 
@@ -239,11 +238,11 @@ export default function CounterOrderCreate({ shop, services, prices }: Props) {
                                 sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1.5 }}
                             >
                                 <Typography variant="h6" component="h2">
-                                    Services
+                                    {t('order_show.services')}
                                 </Typography>
                                 {services.length > 6 && (
                                     <TextField
-                                        placeholder="Find a service"
+                                        placeholder={t('counter.find_service')}
                                         value={filter}
                                         onChange={(e) => setFilter(e.target.value)}
                                         sx={{ maxWidth: 220 }}
@@ -255,17 +254,13 @@ export default function CounterOrderCreate({ shop, services, prices }: Props) {
                                                     </InputAdornment>
                                                 ),
                                             },
-                                            htmlInput: { 'aria-label': 'Find a service' },
+                                            htmlInput: { 'aria-label': t('counter.find_service') },
                                         }}
                                     />
                                 )}
                             </Stack>
 
-                            {services.length === 0 && (
-                                <Alert severity="info">
-                                    The shop has no services switched on yet. The owner adds them on the Services page.
-                                </Alert>
-                            )}
+                            {services.length === 0 && <Alert severity="info">{t('counter.no_services')}</Alert>}
 
                             <Stack divider={<Divider flexItem />}>
                                 {shown.map((service) => {
@@ -300,15 +295,15 @@ export default function CounterOrderCreate({ shop, services, prices }: Props) {
                                                     startIcon={<AddIcon />}
                                                     onClick={() => setQuantity(service.id, 1)}
                                                     sx={{ minHeight: 44 }}
-                                                    aria-label={`Add ${service.name}`}
+                                                    aria-label={t('counter.add_named', { name: service.name })}
                                                 >
-                                                    Add
+                                                    {t('common.add')}
                                                 </Button>
                                             ) : (
                                                 <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
                                                     <IconButton
                                                         onClick={() => setQuantity(service.id, quantity - 1)}
-                                                        aria-label={`One less ${service.name}`}
+                                                        aria-label={t('counter.one_less', { name: service.name })}
                                                         sx={{ border: 1, borderColor: 'divider' }}
                                                     >
                                                         <RemoveIcon />
@@ -323,14 +318,16 @@ export default function CounterOrderCreate({ shop, services, prices }: Props) {
                                                         slotProps={{
                                                             htmlInput: {
                                                                 inputMode: 'numeric',
-                                                                'aria-label': `How many ${service.name}`,
+                                                                'aria-label': t('counter.how_many', {
+                                                                    name: service.name,
+                                                                }),
                                                                 style: { textAlign: 'center' },
                                                             },
                                                         }}
                                                     />
                                                     <IconButton
                                                         onClick={() => setQuantity(service.id, quantity + 1)}
-                                                        aria-label={`One more ${service.name}`}
+                                                        aria-label={t('counter.one_more', { name: service.name })}
                                                         sx={{ border: 1, borderColor: 'divider' }}
                                                     >
                                                         <AddIcon />
@@ -358,14 +355,14 @@ export default function CounterOrderCreate({ shop, services, prices }: Props) {
                                 useFlexGap
                             >
                                 <Typography variant="h6" component="h2">
-                                    Files to print
+                                    {t('counter.files_to_print')}
                                 </Typography>
                                 {canUpload && (
                                     <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                                         {files.length > 0 && (
                                             <TextField
                                                 select
-                                                label="Paper"
+                                                label={t('receipt.paper')}
                                                 value={paperSize}
                                                 onChange={(e) => setPaperSize(e.target.value as PaperSize)}
                                                 sx={{ width: 110 }}
@@ -383,7 +380,7 @@ export default function CounterOrderCreate({ shop, services, prices }: Props) {
                                             onClick={() => fileInput.current?.click()}
                                             sx={{ minHeight: 40 }}
                                         >
-                                            Add files
+                                            {t('counter.add_files')}
                                         </Button>
                                     </Stack>
                                 )}
@@ -397,16 +394,10 @@ export default function CounterOrderCreate({ shop, services, prices }: Props) {
                                 />
                             </Stack>
 
-                            {!canUpload && (
-                                <Alert severity="info">
-                                    Files can't be attached while online orders are switched off. Add the printing as a
-                                    service instead, or switch online orders back on in Prices & QR.
-                                </Alert>
-                            )}
+                            {!canUpload && <Alert severity="info">{t('counter.files_off')}</Alert>}
                             {canUpload && files.length === 0 && (
                                 <Typography variant="body2" color="text.secondary">
-                                    Optional. Attach PDFs or photos from a pen drive or a chat, and they're priced with
-                                    your print rates.
+                                    {t('counter.files_hint')}
                                 </Typography>
                             )}
 
@@ -451,7 +442,7 @@ export default function CounterOrderCreate({ shop, services, prices }: Props) {
                                             )}
                                             <IconButton
                                                 size="small"
-                                                aria-label={`Remove ${file.name}`}
+                                                aria-label={t('counter.remove_named', { name: file.name })}
                                                 onClick={() =>
                                                     setFiles((list) => list.filter((f) => f.key !== file.key))
                                                 }
@@ -477,7 +468,7 @@ export default function CounterOrderCreate({ shop, services, prices }: Props) {
                                                 }}
                                             >
                                                 <TextField
-                                                    label="Copies"
+                                                    label={t('counter.copies')}
                                                     value={file.settings.copies}
                                                     onChange={(e) =>
                                                         updateFile(file.key, {
@@ -492,7 +483,7 @@ export default function CounterOrderCreate({ shop, services, prices }: Props) {
                                                 />
                                                 <TextField
                                                     select
-                                                    label="Colour"
+                                                    label={t('counter.colour')}
                                                     value={file.settings.color_mode}
                                                     onChange={(e) =>
                                                         updateFile(file.key, {
@@ -508,7 +499,7 @@ export default function CounterOrderCreate({ shop, services, prices }: Props) {
                                                 </TextField>
                                                 <TextField
                                                     select
-                                                    label="Sides"
+                                                    label={t('counter.sides')}
                                                     value={file.settings.sides}
                                                     onChange={(e) =>
                                                         updateFile(file.key, { sides: e.target.value as Sides })
@@ -522,7 +513,7 @@ export default function CounterOrderCreate({ shop, services, prices }: Props) {
                                                 </TextField>
                                                 <TextField
                                                     select
-                                                    label="Binding"
+                                                    label={t('counter.binding')}
                                                     value={file.settings.binding}
                                                     onChange={(e) =>
                                                         updateFile(file.key, { binding: e.target.value as Binding })
@@ -540,8 +531,7 @@ export default function CounterOrderCreate({ shop, services, prices }: Props) {
                                                     color="text.secondary"
                                                     sx={{ gridColumn: '1 / -1' }}
                                                 >
-                                                    {file.upload.page_count} page
-                                                    {file.upload.page_count === 1 ? '' : 's'}
+                                                    {t('order.page_count', { count: file.upload.page_count })}
                                                 </Typography>
                                             </Box>
                                         )}
@@ -554,31 +544,31 @@ export default function CounterOrderCreate({ shop, services, prices }: Props) {
                     <Card>
                         <CardContent>
                             <Typography variant="h6" component="h2" sx={{ mb: 1.5 }}>
-                                Customer
+                                {t('common.customer')}
                             </Typography>
                             <Stack spacing={2}>
                                 <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
                                     <TextField
-                                        label="Name"
-                                        placeholder="Walk-in"
+                                        label={t('common.name')}
+                                        placeholder={t('counter.walk_in')}
                                         value={name}
                                         onChange={(e) => setName(e.target.value)}
                                         error={Boolean(errors.customer_name)}
-                                        helperText={errors.customer_name ?? 'Optional'}
+                                        helperText={errors.customer_name ?? t('common.optional')}
                                         slotProps={{ htmlInput: { maxLength: 100 } }}
                                     />
                                     <TextField
-                                        label="Mobile"
+                                        label={t('counter.mobile')}
                                         placeholder="98XXXXXXXX"
                                         value={phone}
                                         onChange={(e) => setPhone(e.target.value)}
                                         error={Boolean(errors.customer_phone)}
-                                        helperText={errors.customer_phone ?? 'Optional, to send them a message'}
+                                        helperText={errors.customer_phone ?? t('counter.mobile_hint')}
                                         slotProps={{ htmlInput: { inputMode: 'tel', maxLength: 20 } }}
                                     />
                                 </Stack>
                                 <TextField
-                                    label="Note"
+                                    label={t('counter.note')}
                                     value={note}
                                     onChange={(e) => setNote(e.target.value)}
                                     error={Boolean(errors.note)}
@@ -595,7 +585,7 @@ export default function CounterOrderCreate({ shop, services, prices }: Props) {
                 <Card sx={{ position: { md: 'sticky' }, top: { md: 88 } }}>
                     <CardContent>
                         <Typography variant="caption" color="text.secondary" component="p">
-                            Total
+                            {t('common.total')}
                         </Typography>
                         <Typography variant="h4" component="p" sx={{ fontWeight: 700 }} aria-live="polite">
                             {npr(toPay)}
@@ -606,25 +596,27 @@ export default function CounterOrderCreate({ shop, services, prices }: Props) {
                             </Typography>
                         )}
                         <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 2 }}>
-                            {chosen.length} service{chosen.length === 1 ? '' : 's'}, {readyFiles.length} file
-                            {readyFiles.length === 1 ? '' : 's'}. The server works out the final amount.
+                            {t('counter.summary', {
+                                services: t('counter.service_count', { count: chosen.length }),
+                                files: t('counter.file_count', { count: readyFiles.length }),
+                            })}
                         </Typography>
 
                         {studentPercent > 0 && (
                             <FormControlLabel
                                 control={<Switch checked={student} onChange={(e) => setStudent(e.target.checked)} />}
-                                label={`Student, ID checked (${studentPercent}% off printing)`}
+                                label={t('counter.student', { percent: studentPercent })}
                                 sx={{ display: 'flex' }}
                             />
                         )}
                         <FormControlLabel
                             control={<Switch checked={paidNow} onChange={(e) => setPaidNow(e.target.checked)} />}
-                            label="Paid now (cash)"
+                            label={t('counter.paid_now')}
                             sx={{ mb: 1.5 }}
                         />
 
                         <Typography variant="subtitle2" sx={{ mb: 1 }}>
-                            Status
+                            {t('common.status')}
                         </Typography>
                         <ToggleButtonGroup
                             exclusive
@@ -632,17 +624,17 @@ export default function CounterOrderCreate({ shop, services, prices }: Props) {
                             color="primary"
                             value={startAs}
                             onChange={(_, value: StartAs | null) => value && setStartAs(value)}
-                            aria-label="Start the order as"
+                            aria-label={t('counter.start_as')}
                             size="small"
                         >
                             {startOptions.map((option) => (
                                 <ToggleButton key={option.value} value={option.value} sx={{ minHeight: 44 }}>
-                                    {option.label}
+                                    {t(option.label)}
                                 </ToggleButton>
                             ))}
                         </ToggleButtonGroup>
                         <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.75 }}>
-                            {startOptions.find((o) => o.value === startAs)?.hint}
+                            {t(startOptions.find((o) => o.value === startAs)!.hint)}
                         </Typography>
 
                         {errorList.length > 0 && (
@@ -661,7 +653,7 @@ export default function CounterOrderCreate({ shop, services, prices }: Props) {
                             disabled={blocker !== null || sending}
                             sx={{ mt: 2, minHeight: 52 }}
                         >
-                            {sending ? 'Saving…' : `Save order · ${npr(toPay)}`}
+                            {sending ? t('common.saving') : t('counter.save', { amount: npr(toPay) })}
                         </Button>
                         {blocker && (
                             <Typography

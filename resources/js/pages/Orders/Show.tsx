@@ -23,6 +23,8 @@ import { useEffect, useState } from 'react';
 import type { AnchorHTMLAttributes, ReactNode, Ref } from 'react';
 
 import StatusPill from '@/components/StatusPill';
+import { t, useT } from '@/i18n';
+import type { TKey } from '@/i18n';
 import PublicLayout from '@/layouts/PublicLayout';
 import { bindingLabels, colorLabels, npr, paperLabels, sidesLabels, telHref } from '@/lib/format';
 import type { Order, OrderStatus, Shop } from '@/types';
@@ -34,18 +36,18 @@ import CustomerPayment, { paidLabel } from '@/components/payments/CustomerPaymen
 import type { CustomerPayment as CustomerPaymentProps } from '@/types/payments';
 
 const steps: OrderStatus[] = ['PENDING', 'PRINTING', 'READY', 'COLLECTED'];
-const stepLabels: Partial<Record<OrderStatus, string>> = {
-    PENDING: 'Received',
-    PRINTING: 'Printing',
-    READY: 'Ready',
-    COLLECTED: 'Collected',
+const stepLabels: Partial<Record<OrderStatus, TKey>> = {
+    PENDING: 'status_page.step.PENDING',
+    PRINTING: 'status_page.step.PRINTING',
+    READY: 'status_page.step.READY',
+    COLLECTED: 'status_page.step.COLLECTED',
 };
-const messages: Record<OrderStatus, string> = {
-    PENDING: 'The shop has your order and will start printing soon.',
-    PRINTING: 'Your files are being printed now.',
-    READY: 'Your prints are ready. Show this code at the counter and pay there.',
-    COLLECTED: 'Collected. Thanks for printing with us!',
-    CANCELLED: 'This order was cancelled. Please ask at the counter if that is unexpected.',
+const messages: Record<OrderStatus, TKey> = {
+    PENDING: 'status_page.message.PENDING',
+    PRINTING: 'status_page.message.PRINTING',
+    READY: 'status_page.message.READY',
+    COLLECTED: 'status_page.message.COLLECTED',
+    CANCELLED: 'status_page.message.CANCELLED',
 };
 
 interface Props {
@@ -65,6 +67,7 @@ export default function Show({
     shop_hours: shopHours = null,
     payment = null,
 }: Props) {
+    const { digits } = useT();
     const open = order.status !== 'COLLECTED' && order.status !== 'CANCELLED';
     const { stop } = usePoll(5000, { only: ['order', 'queue_ahead', 'payment'] }, { autoStart: open });
 
@@ -82,7 +85,7 @@ export default function Show({
 
     return (
         <PublicLayout title={order.shop?.name}>
-            <Head title={`Order ${order.code}`} />
+            <Head title={t('status_page.title', { code: order.code })} />
             <Card
                 component="section"
                 sx={{
@@ -94,9 +97,10 @@ export default function Show({
             >
                 <CardContent sx={{ px: { xs: 2, sm: 4 }, pt: 3, pb: '24px !important' }}>
                     <Typography variant="body2" color="text.secondary">
-                        Your order code
+                        {t('status_page.code')}
                     </Typography>
                     <Typography
+                        data-testid="order-code"
                         sx={{
                             mt: 0.5,
                             fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
@@ -113,7 +117,7 @@ export default function Show({
                     <Box sx={{ mt: 1.5 }}>
                         <StatusPill status={order.status} />
                     </Box>
-                    <Typography sx={{ mt: 1.5, color: 'text.primary' }}>{messages[order.status]}</Typography>
+                    <Typography sx={{ mt: 1.5, color: 'text.primary' }}>{t(messages[order.status])}</Typography>
                     {ahead !== null && (
                         <Typography variant="body2" sx={{ mt: 1, fontWeight: 600, color: 'primary.dark' }}>
                             {queueText(ahead, order.status)}
@@ -131,7 +135,7 @@ export default function Show({
                         >
                             {steps.map((step) => (
                                 <Step key={step}>
-                                    <StepLabel>{stepLabels[step]}</StepLabel>
+                                    <StepLabel>{t(stepLabels[step]!)}</StepLabel>
                                 </Step>
                             ))}
                         </Stepper>
@@ -142,10 +146,10 @@ export default function Show({
             <Card component="section" sx={{ mt: 3, borderRadius: 4 }}>
                 <CardContent sx={{ p: { xs: 2, sm: 3 }, pb: '16px !important' }}>
                     <Typography component="h2" variant="h6" sx={{ fontSize: 17 }}>
-                        What you sent
+                        {t('status_page.what_you_sent')}
                     </Typography>
                     <Typography variant="body2" color="text.secondary">
-                        {paperLabels[order.paper_size]} paper
+                        {t('status_page.paper', { paper: paperLabels[order.paper_size] })}
                     </Typography>
                     <Stack
                         component="ul"
@@ -159,8 +163,9 @@ export default function Show({
                                 title={item.upload?.original_name}
                                 detail={
                                     <>
-                                        {item.page_count} pages{item.page_range ? ` (${item.page_range})` : ''} ×{' '}
-                                        {item.copies} · {colorLabels[item.color_mode]} · {sidesLabels[item.sides]}
+                                        {t('order.page_count', { count: item.page_count })}
+                                        {item.page_range ? ` (${item.page_range})` : ''} × {digits(String(item.copies))}{' '}
+                                        · {colorLabels[item.color_mode]} · {sidesLabels[item.sides]}
                                         {item.binding !== 'NONE' && ` · ${bindingLabels[item.binding]}`}
                                     </>
                                 }
@@ -170,13 +175,11 @@ export default function Show({
                         {photos.length > 0 && (
                             <ItemRow
                                 icon={<PhotoLibraryOutlinedIcon fontSize="small" />}
-                                title="Photo sheet"
-                                detail={
-                                    <>
-                                        {photos.length} photos on {order.collage_sheets} colour sheet
-                                        {order.collage_sheets === 1 ? '' : 's'}
-                                    </>
-                                }
+                                title={t('status_page.photo_sheet')}
+                                detail={t('status_page.photos_on_sheets', {
+                                    photos: t('order.photo_count', { count: photos.length }),
+                                    sheets: t('status_page.colour_sheet_count', { count: order.collage_sheets }),
+                                })}
                                 amount={npr(order.collage_paisa)}
                             />
                         )}
@@ -186,8 +189,12 @@ export default function Show({
                                 <ItemRow
                                     key={item.id}
                                     icon={<FaceOutlinedIcon fontSize="small" />}
-                                    title="Passport-size photos"
-                                    detail={`${(item.photos_per_sheet ?? 8) * item.copies} photos, ${item.photos_per_sheet ?? 8} on each of ${item.copies} sheet${item.copies === 1 ? '' : 's'}`}
+                                    title={t('status_page.pp_photos')}
+                                    detail={t('status_page.pp_detail', {
+                                        photos: (item.photos_per_sheet ?? 8) * item.copies,
+                                        per: item.photos_per_sheet ?? 8,
+                                        sheets: t('order.sheet_count', { count: item.copies }),
+                                    })}
                                     amount={npr(item.subtotal_paisa)}
                                 />
                             ))}
@@ -200,12 +207,12 @@ export default function Show({
                     <OrderDiscount order={order} />
                     {order.student && (
                         <Typography variant="caption" component="p" color="text.secondary">
-                            Please show your student ID at the counter.
+                            {t('status_page.student_id')}
                         </Typography>
                     )}
                     <Divider sx={{ mt: 1 }} />
                     <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ pt: 1.5 }}>
-                        <Typography fontWeight={600}>Total</Typography>
+                        <Typography fontWeight={600}>{t('common.total')}</Typography>
                         <Typography variant="h6" sx={{ fontWeight: 700, color: 'primary.dark' }}>
                             {npr(order.total_paisa)}
                         </Typography>
@@ -218,7 +225,7 @@ export default function Show({
                     >
                         {order.payment_status === 'PAID'
                             ? paidLabel(order.payment_method)
-                            : 'Pay at the counter when you collect'}
+                            : t('status_page.pay_at_counter')}
                     </Typography>
                 </CardContent>
             </Card>
@@ -236,7 +243,7 @@ export default function Show({
             <Stack spacing={1.5} alignItems="center" sx={{ mt: 3 }}>
                 {order.shop && (
                     <Button component={RouterLink} href={`/s/${order.shop.slug}`} variant="outlined">
-                        Send more files
+                        {t('status_page.send_more')}
                     </Button>
                 )}
             </Stack>
@@ -245,9 +252,9 @@ export default function Show({
 }
 
 function queueText(ahead: number, status: OrderStatus): string {
-    if (status === 'PRINTING') return 'The shop is working on your order now.';
-    if (ahead === 0) return 'Your order is next in line.';
-    return ahead === 1 ? '1 order before yours' : `${ahead} orders before yours`;
+    if (status === 'PRINTING') return t('status_page.queue.printing');
+    if (ahead === 0) return t('status_page.queue.next');
+    return t('status_page.queue.ahead', { count: ahead });
 }
 
 // SaveLink reminds customers that this page is the only way back to their
@@ -269,7 +276,7 @@ function SaveLink({ code, texted }: { code: string; texted: boolean }) {
 
     const share = async () => {
         try {
-            await navigator.share({ title: `Print order ${code}`, url: window.location.href });
+            await navigator.share({ title: t('status_page.share_title', { code }), url: window.location.href });
         } catch {
             // The customer closed the share sheet; nothing to do.
         }
@@ -281,10 +288,9 @@ function SaveLink({ code, texted }: { code: string; texted: boolean }) {
                 <Stack direction="row" spacing={1.25} alignItems="flex-start">
                     <BookmarkBorderIcon color="primary" sx={{ mt: 0.25 }} />
                     <Box sx={{ flex: 1, minWidth: 0 }}>
-                        <Typography fontWeight={600}>Save this link</Typography>
+                        <Typography fontWeight={600}>{t('status_page.save_link')}</Typography>
                         <Typography variant="body2" color="text.secondary">
-                            This page is the only way to follow your order. Copy or share the link
-                            {texted ? ", and keep the SMS we send when it's ready." : ' so you can find it again.'}
+                            {t(texted ? 'status_page.save_link_texted' : 'status_page.save_link_hint')}
                         </Typography>
                     </Box>
                 </Stack>
@@ -292,12 +298,12 @@ function SaveLink({ code, texted }: { code: string; texted: boolean }) {
                     <Stack direction="row" spacing={1} sx={{ mt: 1.5, flexWrap: 'wrap', rowGap: 1 }}>
                         {canCopy && (
                             <Button variant="outlined" size="small" startIcon={<ContentCopyIcon />} onClick={copy}>
-                                {copied ? 'Link copied' : 'Copy link'}
+                                {copied ? t('status_page.link_copied') : t('status_page.copy_link')}
                             </Button>
                         )}
                         {canShare && (
                             <Button variant="outlined" size="small" startIcon={<IosShareIcon />} onClick={share}>
-                                Share
+                                {t('status_page.share')}
                             </Button>
                         )}
                     </Stack>
@@ -327,7 +333,7 @@ function ShopContact({ shop }: { shop: Shop }) {
                         <Stack direction="row" spacing={1} alignItems="center">
                             <CallOutlinedIcon fontSize="small" sx={{ color: 'text.secondary' }} />
                             <MuiLink href={telHref(shop.phone)} variant="body2" fontWeight={600}>
-                                Call {shop.phone}
+                                {t('status_page.call', { phone: shop.phone })}
                             </MuiLink>
                         </Stack>
                     )}

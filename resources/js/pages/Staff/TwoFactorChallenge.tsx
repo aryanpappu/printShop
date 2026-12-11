@@ -10,10 +10,12 @@ import Typography from '@mui/material/Typography';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 
+import { latinDigits, t, useT } from '@/i18n';
 import PublicLayout from '@/layouts/PublicLayout';
 
 /** The second step of signing in, after the password, for an account with two-step sign-in. */
 export default function TwoFactorChallenge() {
+    useT();
     const [useRecovery, setUseRecovery] = useState(false);
     const form = useForm({ code: '', recovery_code: '' });
 
@@ -26,8 +28,8 @@ export default function TwoFactorChallenge() {
     const error = form.errors.code ?? form.errors.recovery_code;
 
     return (
-        <PublicLayout title="Two-step sign-in">
-            <Head title="Two-step sign-in" />
+        <PublicLayout title={t('twofactor.title')}>
+            <Head title={t('twofactor.title')} />
             <Card sx={{ mx: 'auto', mt: { xs: 2, sm: 4 }, maxWidth: 400, borderRadius: 4 }}>
                 <CardContent sx={{ p: { xs: 3, sm: 4 } }}>
                     <Stack component="form" onSubmit={submit} spacing={2.5} noValidate>
@@ -47,12 +49,10 @@ export default function TwoFactorChallenge() {
                             </Box>
                             <Box>
                                 <Typography component="h1" variant="h6" sx={{ fontWeight: 700, lineHeight: 1.2 }}>
-                                    Two-step sign-in
+                                    {t('twofactor.title')}
                                 </Typography>
                                 <Typography variant="body2" color="text.secondary">
-                                    {useRecovery
-                                        ? 'Type one of the recovery codes you saved.'
-                                        : 'Type the 6-digit code from your authenticator app.'}
+                                    {useRecovery ? t('twofactor.recovery_lead') : t('twofactor.code_lead')}
                                 </Typography>
                             </Box>
                         </Stack>
@@ -60,7 +60,7 @@ export default function TwoFactorChallenge() {
                         {useRecovery ? (
                             <TextField
                                 key="recovery"
-                                label="Recovery code"
+                                label={t('twofactor.recovery_code')}
                                 value={form.data.recovery_code}
                                 onChange={(e) => form.setData('recovery_code', e.target.value)}
                                 error={Boolean(error)}
@@ -73,9 +73,11 @@ export default function TwoFactorChallenge() {
                         ) : (
                             <TextField
                                 key="code"
-                                label="Code"
+                                label={t('twofactor.code')}
                                 value={form.data.code}
-                                onChange={(e) => form.setData('code', e.target.value.replace(/[^\d]/g, ''))}
+                                onChange={(e) =>
+                                    form.setData('code', latinDigits(e.target.value).replace(/[^\d]/g, ''))
+                                }
                                 error={Boolean(error)}
                                 helperText={error}
                                 autoComplete="one-time-code"
@@ -91,7 +93,7 @@ export default function TwoFactorChallenge() {
                         )}
 
                         <Button type="submit" variant="contained" size="large" disabled={form.processing} fullWidth>
-                            Continue
+                            {t('common.continue')}
                         </Button>
                         <Button
                             variant="text"
@@ -100,10 +102,10 @@ export default function TwoFactorChallenge() {
                                 setUseRecovery(!useRecovery);
                             }}
                         >
-                            {useRecovery ? 'Use the authenticator app instead' : 'Lost your phone? Use a recovery code'}
+                            {useRecovery ? t('twofactor.use_app') : t('twofactor.use_recovery')}
                         </Button>
                         <Typography variant="body2" color="text.secondary" align="center">
-                            <Link href="/login">Back to sign in</Link>
+                            <Link href="/login">{t('twofactor.back')}</Link>
                         </Typography>
                     </Stack>
                 </CardContent>

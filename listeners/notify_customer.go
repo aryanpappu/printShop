@@ -47,6 +47,12 @@ func NotifyCustomerWhenReady(ctx context.Context, e events.OrderStatusChanged) e
 		return fmt.Errorf("notify customer: load shop: %w", err)
 	}
 
+	// The text goes out in the language the order was placed in.
+	locale, err := db.Table("orders").WhereEq("id", e.OrderID).Value[string](ctx, "locale")
+	if err != nil && !db.IsNotFound(err) {
+		return fmt.Errorf("notify customer: load order %s language: %w", e.OrderID, err)
+	}
+
 	// Mark the order texted and queue the text in one transaction, so two
 	// "ready" taps at once can't both text, and the job is pushed only once
 	// the mark is saved.
@@ -62,7 +68,7 @@ func NotifyCustomerWhenReady(ctx context.Context, e events.OrderStatusChanged) e
 			return nil
 		}
 
-		ready := notifications.OrderReady{Code: e.Code, ShopName: shop.Name}
+		ready := notifications.OrderReady{Code: e.Code, ShopName: shop.Name, Locale: locale}
 		if err := notification.Queue(ctx, ready, notifications.SMSRoutes(settings.Sender, number)); err != nil {
 			return fmt.Errorf("notify customer: queue sms for order %s: %w", e.OrderID, err)
 		}

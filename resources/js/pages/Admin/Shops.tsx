@@ -23,6 +23,7 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import type { FormEvent } from 'react';
 
+import { formatNumber, t, useT } from '@/i18n';
 import { PlatformTools, ShopStatusControl } from '@/components/admin/ShopStatusActions';
 import StaffLayout from '@/layouts/StaffLayout';
 import type { ShopSummary } from '@/types/accounts';
@@ -39,6 +40,7 @@ const slugify = (name: string) =>
         .slice(0, 60);
 
 export default function Shops({ shops }: Props) {
+    useT();
     const form = useForm({
         name: '',
         slug: '',
@@ -62,15 +64,15 @@ export default function Shops({ shops }: Props) {
     const origin = typeof window === 'undefined' ? '' : window.location.origin;
 
     return (
-        <StaffLayout shopName="Chhapo admin">
-            <Head title="Shops" />
+        <StaffLayout shopName={t('admin.title')}>
+            <Head title={t('admin.shops')} />
 
             <Box sx={{ mb: 2.5 }}>
                 <Typography variant="h5" component="h1">
-                    Shops
+                    {t('admin.shops')}
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                    Every print shop on Chhapo. Pause a shop to stop new online orders; its queue keeps working.
+                    {t('admin.lead')}
                 </Typography>
             </Box>
 
@@ -85,19 +87,19 @@ export default function Shops({ shops }: Props) {
                 <Card>
                     {shops.length === 0 ? (
                         <CardContent>
-                            <Typography color="text.secondary">No shops yet. Open the first one.</Typography>
+                            <Typography color="text.secondary">{t('admin.none')}</Typography>
                         </CardContent>
                     ) : (
                         <TableContainer>
                             <Table size="small">
                                 <TableHead>
                                     <TableRow>
-                                        <TableCell>Shop</TableCell>
-                                        <TableCell align="right">Open orders</TableCell>
-                                        <TableCell align="right">All orders</TableCell>
-                                        <TableCell align="right">Team</TableCell>
-                                        <TableCell align="center">Taking orders</TableCell>
-                                        <TableCell align="center">Status</TableCell>
+                                        <TableCell>{t('activity.shop')}</TableCell>
+                                        <TableCell align="right">{t('admin.open_orders')}</TableCell>
+                                        <TableCell align="right">{t('order_show.all_orders')}</TableCell>
+                                        <TableCell align="right">{t('nav.team')}</TableCell>
+                                        <TableCell align="center">{t('admin.taking')}</TableCell>
+                                        <TableCell align="center">{t('common.status')}</TableCell>
                                     </TableRow>
                                 </TableHead>
                                 <TableBody>
@@ -116,29 +118,33 @@ export default function Shops({ shops }: Props) {
                                                                 {shop.phone && ` · ${shop.phone}`}
                                                             </Typography>
                                                         </Box>
-                                                        <Tooltip title="Open the order page">
+                                                        <Tooltip title={t('admin.open_page')}>
                                                             <IconButton
                                                                 size="small"
                                                                 href={shop.order_url ?? `${origin}/s/${shop.slug}`}
                                                                 target="_blank"
                                                                 rel="noopener"
-                                                                aria-label={`Open ${shop.name}'s order page`}
+                                                                aria-label={t('admin.open_named', { name: shop.name })}
                                                             >
                                                                 <OpenInNewIcon fontSize="inherit" />
                                                             </IconButton>
                                                         </Tooltip>
                                                     </Stack>
                                                 </TableCell>
-                                                <TableCell align="right">{shop.open_orders_count}</TableCell>
-                                                <TableCell align="right">{shop.orders_count}</TableCell>
-                                                <TableCell align="right">{shop.members_count}</TableCell>
+                                                <TableCell align="right">
+                                                    {formatNumber(shop.open_orders_count)}
+                                                </TableCell>
+                                                <TableCell align="right">{formatNumber(shop.orders_count)}</TableCell>
+                                                <TableCell align="right">{formatNumber(shop.members_count)}</TableCell>
                                                 <TableCell align="center">
                                                     <Switch
                                                         checked={accepting}
                                                         onChange={(e) => setAccepting(shop, e.target.checked)}
                                                         slotProps={{
                                                             input: {
-                                                                'aria-label': `${shop.name} is taking online orders`,
+                                                                'aria-label': t('admin.taking_named', {
+                                                                    name: shop.name,
+                                                                }),
                                                             },
                                                         }}
                                                     />
@@ -160,16 +166,16 @@ export default function Shops({ shops }: Props) {
                         <Stack component="form" onSubmit={submit} spacing={2}>
                             <Box>
                                 <Typography variant="h6" component="h2">
-                                    Open a shop
+                                    {t('admin.open_title')}
                                 </Typography>
                                 <Typography variant="body2" color="text.secondary">
-                                    The shop starts with the default price list, which its owner can change.
+                                    {t('admin.open_hint')}
                                 </Typography>
                             </Box>
 
                             {errorList.length > 0 && (
                                 <Alert severity="error">
-                                    <AlertTitle>Please fix the following</AlertTitle>
+                                    <AlertTitle>{t('settings.fix')}</AlertTitle>
                                     <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
                                         {errorList.map((error) => (
                                             <li key={error}>{error}</li>
@@ -179,7 +185,7 @@ export default function Shops({ shops }: Props) {
                             )}
 
                             <TextField
-                                label="Shop name"
+                                label={t('signup.shop_name')}
                                 value={form.data.name}
                                 onChange={(e) => {
                                     const wasAuto = form.data.slug === slugify(form.data.name);
@@ -193,24 +199,24 @@ export default function Shops({ shops }: Props) {
                                 required
                             />
                             <TextField
-                                label="Web address"
+                                label={t('signup.web_address')}
                                 value={form.data.slug}
                                 onChange={(e) => form.setData('slug', e.target.value.toLowerCase())}
                                 error={Boolean(form.errors.slug)}
-                                helperText="Lowercase letters, numbers and dashes."
+                                helperText={t('admin.slug_hint')}
                                 required
                                 slotProps={{
                                     input: { startAdornment: <InputAdornment position="start">/s/</InputAdornment> },
                                 }}
                             />
                             <TextField
-                                label="Address"
+                                label={t('signup.address')}
                                 value={form.data.address}
                                 onChange={(e) => form.setData('address', e.target.value)}
                                 error={Boolean(form.errors.address)}
                             />
                             <TextField
-                                label="Phone"
+                                label={t('common.phone')}
                                 value={form.data.phone}
                                 onChange={(e) => form.setData('phone', e.target.value)}
                                 error={Boolean(form.errors.phone)}
@@ -218,19 +224,19 @@ export default function Shops({ shops }: Props) {
 
                             <Divider textAlign="left">
                                 <Typography variant="caption" color="text.secondary">
-                                    First owner
+                                    {t('admin.first_owner')}
                                 </Typography>
                             </Divider>
 
                             <TextField
-                                label="Owner's name"
+                                label={t('admin.owner_name')}
                                 value={form.data.owner_name}
                                 onChange={(e) => form.setData('owner_name', e.target.value)}
                                 error={Boolean(form.errors.owner_name)}
                                 required
                             />
                             <TextField
-                                label="Owner's email"
+                                label={t('admin.owner_email')}
                                 type="email"
                                 autoComplete="off"
                                 value={form.data.owner_email}
@@ -239,13 +245,13 @@ export default function Shops({ shops }: Props) {
                                 required
                             />
                             <TextField
-                                label="Owner's starting password"
+                                label={t('admin.owner_password')}
                                 type="password"
                                 autoComplete="new-password"
                                 value={form.data.owner_password}
                                 onChange={(e) => form.setData('owner_password', e.target.value)}
                                 error={Boolean(form.errors.owner_password)}
-                                helperText="At least 8 characters. They can change it from their Account page."
+                                helperText={t('admin.password_hint')}
                                 required
                             />
                             <Button
@@ -254,7 +260,7 @@ export default function Shops({ shops }: Props) {
                                 startIcon={<AddBusinessIcon />}
                                 disabled={form.processing}
                             >
-                                Open shop
+                                {t('admin.open')}
                             </Button>
                         </Stack>
                     </CardContent>

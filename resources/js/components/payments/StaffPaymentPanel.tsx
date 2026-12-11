@@ -13,17 +13,19 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { useState } from 'react';
 
+import { t } from '@/i18n';
+import type { TKey } from '@/i18n';
 import { shopDateTime } from '@/lib/dates';
 import { npr } from '@/lib/format';
 import type { Order } from '@/types';
 import { paymentMethodLabels } from '@/types/payments';
 import type { ManualPaymentMethod, StaffPayment } from '@/types/payments';
 
-const attemptLabels: Record<string, string> = {
-    initiated: 'Started, not confirmed',
-    completed: 'Paid',
-    failed: 'Failed or cancelled',
-    duplicate: 'Paid twice: refund it in the merchant portal',
+const attemptLabels: Record<string, TKey> = {
+    initiated: 'pay.attempt.initiated',
+    completed: 'common.paid',
+    failed: 'pay.attempt.failed',
+    duplicate: 'pay.attempt.duplicate',
 };
 
 /** ClaimNotice is the "customer says paid" warning, for the queue card and the order page. */
@@ -36,7 +38,7 @@ export function ClaimNotice({ order, compact = false }: { order: Order; compact?
                 size="small"
                 color="warning"
                 icon={<PhoneIphoneIcon />}
-                label="Customer says paid — check your phone"
+                label={t('pay.claim_chip')}
                 sx={{ fontWeight: 600, maxWidth: '100%' }}
             />
         );
@@ -44,9 +46,7 @@ export function ClaimNotice({ order, compact = false }: { order: Order; compact?
 
     return (
         <Alert severity="warning" icon={<PhoneIphoneIcon />}>
-            Customer says paid — check your phone. They tapped &ldquo;I&apos;ve paid&rdquo;{' '}
-            {shopDateTime(order.payment_claimed_at)}. Mark it paid only once the money shows in the shop&apos;s Fonepay
-            or bank app.
+            {t('pay.claim_alert', { when: shopDateTime(order.payment_claimed_at) })}
         </Alert>
     );
 }
@@ -82,7 +82,7 @@ export default function StaffPaymentPanel({ order, payment }: { order: Order; pa
                     <Chip
                         icon={<CheckCircleIcon />}
                         color="success"
-                        label={`Paid · ${paymentMethodLabels[order.payment_method] ?? order.payment_method}`}
+                        label={`${t('common.paid')} · ${paymentMethodLabels[order.payment_method] ?? order.payment_method}`}
                         sx={{ fontWeight: 700 }}
                     />
                     {order.paid_at && (
@@ -97,7 +97,7 @@ export default function StaffPaymentPanel({ order, payment }: { order: Order; pa
                         <TextField
                             select
                             size="small"
-                            label="Paid by"
+                            label={t('pay.paid_by')}
                             value={method}
                             onChange={(e) => setMethod(e.target.value as ManualPaymentMethod)}
                             sx={{ minWidth: 140 }}
@@ -114,7 +114,7 @@ export default function StaffPaymentPanel({ order, payment }: { order: Order; pa
                             onClick={() => patch({ payment_status: 'PAID', payment_method: method })}
                             sx={{ fontWeight: 700 }}
                         >
-                            Mark paid
+                            {t('queue.mark_paid')}
                         </Button>
                     </Stack>
                 )
@@ -127,12 +127,12 @@ export default function StaffPaymentPanel({ order, payment }: { order: Order; pa
                     onClick={() => patch({ payment_status: 'UNPAID' })}
                     sx={{ alignSelf: 'flex-start', color: 'text.secondary' }}
                 >
-                    Mark unpaid
+                    {t('pay.mark_unpaid')}
                 </Button>
             )}
             {online && (
                 <Typography variant="caption" color="text.secondary">
-                    Paid online. A refund is made in the {paymentMethodLabels[order.payment_method]} merchant portal.
+                    {t('pay.refund_portal', { method: paymentMethodLabels[order.payment_method] })}
                 </Typography>
             )}
 
@@ -141,7 +141,7 @@ export default function StaffPaymentPanel({ order, payment }: { order: Order; pa
                     <Stack direction="row" spacing={1} alignItems="center">
                         <MenuBookOutlinedIcon fontSize="small" color="action" />
                         <Typography variant="body2">
-                            On account:{' '}
+                            {t('pay.on_account_label')}{' '}
                             <Button
                                 size="small"
                                 href={`/staff/accounts/${payment.account.id}`}
@@ -149,7 +149,7 @@ export default function StaffPaymentPanel({ order, payment }: { order: Order; pa
                             >
                                 {payment.account.name}
                             </Button>{' '}
-                            (owes {npr(payment.account.balance_paisa)})
+                            {t('pay.owes_paren', { amount: npr(payment.account.balance_paisa) })}
                         </Typography>
                     </Stack>
                     {!cancelled && (
@@ -159,7 +159,7 @@ export default function StaffPaymentPanel({ order, payment }: { order: Order; pa
                             onClick={() => router.delete(`${base}/account`, { preserveScroll: true })}
                             sx={{ alignSelf: 'flex-start', color: 'text.secondary' }}
                         >
-                            Take off the account
+                            {t('pay.take_off')}
                         </Button>
                     )}
                 </Stack>
@@ -170,7 +170,7 @@ export default function StaffPaymentPanel({ order, payment }: { order: Order; pa
                     <TextField
                         select
                         size="small"
-                        label="Put on account"
+                        label={t('pay.put_on_account')}
                         value={accountId}
                         onChange={(e) => setAccountId(Number(e.target.value))}
                         sx={{ minWidth: 180, flex: 1 }}
@@ -178,7 +178,8 @@ export default function StaffPaymentPanel({ order, payment }: { order: Order; pa
                         {accounts.map((a) => (
                             <MenuItem key={a.id} value={a.id}>
                                 {a.name}
-                                {a.organisation ? ` (${a.organisation})` : ''} · owes {npr(a.balance_paisa)}
+                                {a.organisation ? ` (${a.organisation})` : ''} ·{' '}
+                                {t('pay.owes', { amount: npr(a.balance_paisa) })}
                             </MenuItem>
                         ))}
                     </TextField>
@@ -189,7 +190,7 @@ export default function StaffPaymentPanel({ order, payment }: { order: Order; pa
                             router.post(`${base}/account`, { credit_account_id: accountId }, { preserveScroll: true })
                         }
                     >
-                        Charge
+                        {t('pay.charge')}
                     </Button>
                 </Stack>
             )}
@@ -198,7 +199,7 @@ export default function StaffPaymentPanel({ order, payment }: { order: Order; pa
                 <>
                     <Divider />
                     <Typography variant="caption" color="text.secondary">
-                        Online payments
+                        {t('pay.online_payments')}
                     </Typography>
                     {payment?.attempts.map((attempt) => (
                         <Stack key={attempt.id} direction="row" justifyContent="space-between" spacing={1}>
@@ -215,7 +216,7 @@ export default function StaffPaymentPanel({ order, payment }: { order: Order; pa
                                           : 'text.secondary'
                                 }
                             >
-                                {attemptLabels[attempt.status]}
+                                {attemptLabels[attempt.status] ? t(attemptLabels[attempt.status]) : attempt.status}
                             </Typography>
                         </Stack>
                     ))}
@@ -229,7 +230,9 @@ export default function StaffPaymentPanel({ order, payment }: { order: Order; pa
                     href={`${base}/receipt`}
                     sx={{ alignSelf: 'flex-start' }}
                 >
-                    {order.bill_number ? `Receipt ${order.bill_fiscal_year}-${order.bill_number}` : 'Print receipt'}
+                    {order.bill_number
+                        ? t('pay.receipt_number', { number: `${order.bill_fiscal_year}-${order.bill_number}` })
+                        : t('pay.print_receipt')}
                 </Button>
             )}
         </Stack>
@@ -245,7 +248,12 @@ export function QueuePaymentChips({ order }: { order: Order }) {
         <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mt: 1 }}>
             {claimed && <ClaimNotice order={order} compact />}
             {onAccount && (
-                <Chip size="small" icon={<MenuBookOutlinedIcon />} label="On account" sx={{ fontWeight: 600 }} />
+                <Chip
+                    size="small"
+                    icon={<MenuBookOutlinedIcon />}
+                    label={t('method.ACCOUNT')}
+                    sx={{ fontWeight: 600 }}
+                />
             )}
             <Button
                 size="small"
@@ -253,7 +261,7 @@ export function QueuePaymentChips({ order }: { order: Order }) {
                 startIcon={<ReceiptLongOutlinedIcon />}
                 sx={{ ml: 'auto' }}
             >
-                Receipt
+                {t('pay.receipt')}
             </Button>
         </Stack>
     );

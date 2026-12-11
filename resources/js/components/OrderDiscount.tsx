@@ -4,6 +4,7 @@ import Chip from '@mui/material/Chip';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 
+import { t } from '@/i18n';
 import { npr } from '@/lib/format';
 import { discountLabel } from '@/lib/pricing';
 import type { Order } from '@/types';
@@ -37,6 +38,12 @@ export function StudentChip({ order, size = 'small' }: { order: Pick<Order, 'stu
     if (!order.student) return null;
 
     return (
-        <Chip size={size} color="warning" icon={<SchoolIcon />} label="Student – check ID" sx={{ fontWeight: 600 }} />
+        <Chip
+            size={size}
+            color="warning"
+            icon={<SchoolIcon />}
+            label={t('discount.student_chip')}
+            sx={{ fontWeight: 600 }}
+        />
     );
 }

@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/model"
 
 	"app/models"
+	"app/support/i18n"
 	"app/support/pageranges"
 	"app/support/pages"
 	"app/support/pricing"
@@ -121,6 +122,8 @@ func PlaceOrder(ctx context.Context, shop models.Shop, req OrderRequest) (models
 			CollageSheets: sheets,
 			CollagePaisa:  collageCost,
 			TotalPaisa:    orderTotal,
+
+			Locale: string(i18n.MessageLocale(ctx)),
 		}
 		applyDiscount(&order, req.Student, discount)
 		if err := model.Create(ctx, &order); err != nil {

@@ -15,6 +15,9 @@ import (
 type OrderReady struct {
 	Code     string
 	ShopName string
+	// Locale is the language the order was placed in: "ne" texts in
+	// Nepali, anything else in English.
+	Locale string
 }
 
 // Messages sends the text through Sparrow when the route names it, and
@@ -47,8 +50,14 @@ func IsNepaliNumber(number string) bool {
 	return strings.HasPrefix(number, "+977")
 }
 
-// Text is the SMS body, kept short so it fits in one message.
+// Text is the SMS body, kept short so it fits in one message (a Nepali
+// text is sent as Unicode, which fits 70 characters in one message rather
+// than 160, so it may take two).
 func (n OrderReady) Text() string {
+	if n.Locale == "ne" {
+		return fmt.Sprintf("Chhapo: %s मा तपाईंको अर्डर %s तयार छ। लिन आउनुहोस्।", n.ShopName, n.Code)
+	}
+
 	return fmt.Sprintf("Chhapo: your order %s at %s is ready to collect.", n.Code, n.ShopName)
 }
 

@@ -1,6 +1,8 @@
 // Bikram Sambat (BS) dates, the calendar Nepali shops and offices use. The
 // month lengths are the same table as support/nepalidate on the server (BS
 // 2068 to 2100); keep the two in step.
+import { digits, t } from '@/i18n';
+import type { TKey } from '@/i18n';
 
 export const BS_MIN_YEAR = 2068;
 export const BS_MAX_YEAR = 2100;
@@ -61,6 +63,11 @@ export const BS_MONTHS = [
     'Chaitra',
 ];
 
+/** A BS month's name in the current language: "Mangsir", or "मङ्सिर" in Nepali. */
+export function bsMonthName(month: number): string {
+    return t(`bs.month.${month}` as TKey);
+}
+
 export interface BsDate {
     year: number;
     month: number; // 1 (Baisakh) to 12 (Chaitra)
@@ -118,9 +125,9 @@ export function bsIso(bs: BsDate): string {
     return `${bs.year}-${pad(bs.month)}-${pad(bs.day)}`;
 }
 
-/** A BS date as "25 Mangsir 2083". */
+/** A BS date as "25 Mangsir 2083" (in Nepali, "२५ मङ्सिर २०८३"). */
 export function bsLong(bs: BsDate): string {
-    return `${bs.day} ${BS_MONTHS[bs.month - 1]} ${bs.year}`;
+    return digits(`${bs.day} ${bsMonthName(bs.month)} ${bs.year}`);
 }
 
 /** The BS date of an AD day (YYYY-MM-DD) as "25 Mangsir 2083", or "" outside the table. */
@@ -139,4 +146,11 @@ const shopDay = new Intl.DateTimeFormat('en-CA', {
 /** The BS date, in Nepal time, of an instant such as an order's created_at. */
 export function bsOfInstant(iso: string): string {
     return bsLabel(shopDay.format(new Date(iso)));
+}
+
+/** The long BS date of a server NepaliDay ("25 Mangsir 2083"), in the page's language. */
+export function nepaliDayLong(day: { bs: string; bs_long: string }): string {
+    const [year, month, date] = day.bs.split('-').map(Number);
+    if (!year || !month || !date) return day.bs_long;
+    return bsLong({ year, month, day: date });
 }
