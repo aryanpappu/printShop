@@ -1,0 +1,26 @@
+# Keep the build context small and free of secrets.
+.git
+.github
+.agents
+.idea
+.vscode
+.env
+.env.*
+!.env.example
+node_modules
+public/build
+public/hot
+bootstrap/ssr
+storage/app/private/*
+storage/app/public/*
+storage/framework/air
+storage/framework/air-queue
+storage/framework/sessions/*
+storage/logs/*
+!storage/**/.gitignore
+/app
+*.log
+docker-compose*.yml
+Dockerfile
+README.md
+docs

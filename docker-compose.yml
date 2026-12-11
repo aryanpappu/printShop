@@ -1,0 +1,104 @@
+# Chhapo: PostgreSQL + app server + queue worker + nginx.
+#
+#   cp .env.example .env
+#   docker compose build
+#   docker compose run --rm --no-deps app key:generate --show   # paste into APP_KEY in .env
+#   docker compose up -d
+#   open http://localhost:8080      # demo shop: http://localhost:8080/s/demo
+#
+# Values come from .env (or your shell) with the defaults below.
+
+x-app-env: &app-env
+    APP_NAME: ${APP_NAME:-Chhapo}
+    # The stack always runs in production mode, whatever APP_ENV/APP_DEBUG your
+    # .env uses for `go run` development.
+    APP_ENV: production
+    APP_DEBUG: 'false'
+    # Required. The app and queue containers refuse to start without it; see
+    # "Generate an APP_KEY" in README.md.
+    APP_KEY: ${APP_KEY:-}
+    # The address phones and staff use to reach the stack. In production Laravel
+    # answers only this host, and the shop QR codes point at it. Kept separate
+    # from APP_URL so the same .env also works for local `go run` development.
+    APP_URL: ${DOCKER_APP_URL:-http://localhost:8080}
+    LOG_CHANNEL: stderr
+    LOG_LEVEL: ${LOG_LEVEL:-info}
+    DATABASE_URL: postgres://${POSTGRES_USER:-chhapo}:${POSTGRES_PASSWORD:-chhapo}@db:5432/${POSTGRES_DB:-chhapo}?sslmode=disable
+    SESSION_DRIVER: database
+    CACHE_STORE: database
+    QUEUE_CONNECTION: database
+    FILESYSTEM_DISK: local
+    BROADCAST_CONNECTION: log
+    MAIL_MAILER: ${MAIL_MAILER:-log}
+    SMS_SENDER: ${SMS_SENDER:-log}
+    SEED_OWNER_EMAIL: ${SEED_OWNER_EMAIL:-owner@chhapo.test}
+    SEED_OWNER_PASSWORD: ${SEED_OWNER_PASSWORD:-password}
+    SERVER_HOST: 0.0.0.0
+    SERVER_PORT: '8000'
+    OTEL_SDK_DISABLED: 'true'
+
+services:
+    db:
+        image: postgres:16-alpine
+        restart: unless-stopped
+        environment:
+            POSTGRES_USER: ${POSTGRES_USER:-chhapo}
+            POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-chhapo}
+            POSTGRES_DB: ${POSTGRES_DB:-chhapo}
+        volumes:
+            - pgdata:/var/lib/postgresql/data
+        healthcheck:
+            test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+            interval: 5s
+            timeout: 3s
+            retries: 20
+
+    app:
+        build: .
+        image: chhapo:latest
+        restart: unless-stopped
+        command: ['serve']
+        environment:
+            <<: *app-env
+            # Migrate and seed (both idempotent) before serving.
+            RUN_MIGRATIONS: ${RUN_MIGRATIONS:-true}
+            RUN_SEEDERS: ${RUN_SEEDERS:-true}
+        volumes:
+            - storage:/app/storage
+        depends_on:
+            db:
+                condition: service_healthy
+        expose:
+            - '8000'
+
+    queue:
+        image: chhapo:latest
+        restart: unless-stopped
+        command: ['queue']
+        environment:
+            <<: *app-env
+        volumes:
+            - storage:/app/storage
+        depends_on:
+            db:
+                condition: service_healthy
+            app:
+                # The app container runs the migrations, so wait for it.
+                condition: service_healthy
+        healthcheck:
+            disable: true
+
+    web:
+        image: nginx:1.27-alpine
+        restart: unless-stopped
+        ports:
+            - '${HTTP_PORT:-8080}:80'
+        volumes:
+            - ./docker/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+        depends_on:
+            app:
+                condition: service_healthy
+
+volumes:
+    pgdata:
+    storage:

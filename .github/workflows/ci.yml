@@ -1,0 +1,81 @@
+name: CI
+
+on:
+    push:
+        branches: [main]
+    pull_request:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ci-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    test:
+        name: Go tests and frontend checks
+        runs-on: ubuntu-latest
+
+        services:
+            postgres:
+                image: postgres:16-alpine
+                env:
+                    POSTGRES_USER: postgres
+                    POSTGRES_PASSWORD: postgres
+                    POSTGRES_DB: chhapo
+                ports:
+                    - 5432:5432
+                options: >-
+                    --health-cmd "pg_isready -U postgres"
+                    --health-interval 5s
+                    --health-timeout 3s
+                    --health-retries 20
+
+        env:
+            DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/chhapo?sslmode=disable
+
+        steps:
+            - uses: actions/checkout@v4
+
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+                  cache: npm
+
+            - uses: actions/setup-go@v5
+              with:
+                  go-version-file: go.mod
+
+            - name: Install frontend dependencies
+              run: npm ci
+
+            - name: Type-check frontend
+              run: npm run types:check
+
+            - name: Build frontend
+              run: npm run build
+
+            - name: Generate a throwaway APP_KEY
+              run: echo "APP_KEY=$(go run . key:generate --show)" >> "$GITHUB_ENV"
+
+            - name: Vet
+              run: go vet ./...
+
+            - name: Test
+              run: go test ./...
+
+    docker:
+        name: Docker image
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - uses: docker/setup-buildx-action@v3
+            - name: Build image
+              uses: docker/build-push-action@v6
+              with:
+                  context: .
+                  push: false
+                  tags: chhapo:ci
+                  cache-from: type=gha
+                  cache-to: type=gha,mode=max
