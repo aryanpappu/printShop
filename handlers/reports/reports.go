@@ -1,16 +1,12 @@
 package reports
 
 import (
-	"context"
 	"encoding/csv"
 	"fmt"
 	"io"
-	"net/http"
 	"strconv"
 
-	"go.laravel.com/auth"
 	"go.laravel.com/inertia"
-	"go.laravel.com/model"
 	"go.laravel.com/web"
 
 	"app/actions"
@@ -97,25 +93,5 @@ func rupees(paisa int64) string {
 // ownShop loads the signed-in owner's shop. Reports show takings, so only
 // the shop's owner sees them.
 func ownShop(r *web.Request) (models.Shop, error) {
-	user := models.CurrentUser(r)
-	if user.ShopID == nil {
-		return models.Shop{}, &web.Error{Status: http.StatusForbidden, Message: "Your account isn't linked to a shop yet."}
-	}
-
-	shop, err := model.Find[models.Shop](r, *user.ShopID)
-	if err != nil {
-		return models.Shop{}, err
-	}
-
-	if err := auth.Authorize(r, viewReports(&shop)); err != nil {
-		return models.Shop{}, err
-	}
-
-	return shop, nil
-}
-
-func viewReports(shop *models.Shop) auth.Ability[models.User] {
-	return func(_ context.Context, user *models.User) error {
-		return auth.Allow(user.WorksAt(shop.ID) && user.Role == models.Owner)
-	}
+	return models.StaffShop(r, models.ViewReports)
 }

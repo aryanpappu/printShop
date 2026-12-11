@@ -10,7 +10,12 @@ import (
 	"go.laravel.com/web"
 
 	"app/models"
+	"app/services"
 )
+
+// DemoLoginLocked is the answer when someone tries to change a demo login's
+// email or password, so the next visitor can still sign in with it.
+const DemoLoginLocked = "This is a shared demo login, so its email and password can't be changed. The demo resets every night."
 
 type UpdateAccount struct {
 	Name            string `json:"name"`
@@ -24,7 +29,7 @@ func (f *UpdateAccount) Rules(r *web.Request) (validation.Rules, error) {
 	return validation.For(f,
 		rule.Field(&f.Name, rule.Required, rule.Max(100)),
 		rule.Field(&f.Email, rule.Required, rule.Email, rule.Max(255),
-			rule.Unique("users", "email").IgnoreCase().Ignore(user.ID).Message("Someone already has an account with this email.")),
+			rule.Unique("users", "email").IgnoreCase().Ignore(user.ID).Message("This email can't be used for this account. Please use another one.")),
 		rule.Field(&f.CurrentPassword,
 			rule.When(f.Email != user.Email, rule.Required.Message("Enter your current password to change your email."), auth.CurrentPassword)),
 	), nil
@@ -57,6 +62,9 @@ func Update(r *web.Request) *web.Response {
 	}
 
 	user := models.CurrentUser(r)
+	if form.Email != user.Email && services.From(r).Demo.IsDemoLogin(user.Email) {
+		return web.Invalid("email", DemoLoginLocked)
+	}
 	if err := model.Update(r, user, db.Values{"name": form.Name, "email": form.Email}); err != nil {
 		return web.Fail(err)
 	}

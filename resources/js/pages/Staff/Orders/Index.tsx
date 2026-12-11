@@ -3,6 +3,7 @@ import SearchIcon from '@mui/icons-material/Search';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
+import Chip from '@mui/material/Chip';
 import CardContent from '@mui/material/CardContent';
 import InputAdornment from '@mui/material/InputAdornment';
 import MenuItem from '@mui/material/MenuItem';
@@ -18,11 +19,12 @@ import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, MouseEvent } from 'react';
 
 import StatusPill from '@/components/StatusPill';
 import StaffLayout from '@/layouts/StaffLayout';
+import { FOCUS_SEARCH_KEY } from '@/lib/counter';
 import { shopDateTime } from '@/lib/dates';
 import { npr, statusLabels } from '@/lib/format';
 import type { Order, OrderStatus, Shop } from '@/types';
@@ -55,8 +57,17 @@ function query(filters: Filters, page?: number): Record<string, string> {
 
 export default function OrdersIndex({ shop, orders, filters }: Props) {
     const [form, setForm] = useState<Filters>(filters);
+    const search = useRef<HTMLInputElement>(null);
 
     useEffect(() => setForm(filters), [filters]);
+
+    // The queue's "/" shortcut lands here with the search box ready to type in.
+    useEffect(() => {
+        if (sessionStorage.getItem(FOCUS_SEARCH_KEY)) {
+            sessionStorage.removeItem(FOCUS_SEARCH_KEY);
+            search.current?.focus();
+        }
+    }, []);
 
     const visit = (next: Filters, page?: number) => {
         router.get('/staff/orders', query(next, page), { preserveState: true, preserveScroll: page === undefined });
@@ -101,6 +112,7 @@ export default function OrdersIndex({ shop, orders, filters }: Props) {
                         <TextField
                             label="Search"
                             placeholder="Code, name or phone"
+                            inputRef={search}
                             size="small"
                             value={form.q}
                             onChange={(e) => setForm({ ...form, q: e.target.value })}
@@ -196,6 +208,9 @@ export default function OrdersIndex({ shop, orders, filters }: Props) {
                                         >
                                             {order.code}
                                         </MuiLink>
+                                        {order.source === 'counter' && (
+                                            <Chip size="small" label="Counter" variant="outlined" sx={{ ml: 1 }} />
+                                        )}
                                     </TableCell>
                                     <TableCell>{order.customer_name}</TableCell>
                                     <TableCell sx={{ color: 'text.secondary' }}>

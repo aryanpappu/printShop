@@ -1,23 +1,31 @@
 import { Head, Link, usePoll } from '@inertiajs/react';
 import type { InertiaLinkProps } from '@inertiajs/react';
+import BookmarkBorderIcon from '@mui/icons-material/BookmarkBorder';
+import CallOutlinedIcon from '@mui/icons-material/CallOutlined';
+import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
+import IosShareIcon from '@mui/icons-material/IosShare';
 import PhotoLibraryOutlinedIcon from '@mui/icons-material/PhotoLibraryOutlined';
+import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
 import Divider from '@mui/material/Divider';
+import MuiLink from '@mui/material/Link';
 import Stack from '@mui/material/Stack';
 import Step from '@mui/material/Step';
 import StepLabel from '@mui/material/StepLabel';
 import Stepper from '@mui/material/Stepper';
 import Typography from '@mui/material/Typography';
+import { useEffect, useState } from 'react';
 import type { AnchorHTMLAttributes, ReactNode, Ref } from 'react';
 
 import StatusPill from '@/components/StatusPill';
 import PublicLayout from '@/layouts/PublicLayout';
-import { bindingLabels, colorLabels, npr, paperLabels, sidesLabels } from '@/lib/format';
-import type { Order, OrderStatus } from '@/types';
+import { bindingLabels, colorLabels, npr, paperLabels, sidesLabels, telHref } from '@/lib/format';
+import type { Order, OrderStatus, Shop } from '@/types';
+import ServiceLines from '@/components/ServiceLines';
 
 const steps: OrderStatus[] = ['PENDING', 'PRINTING', 'READY', 'COLLECTED'];
 const stepLabels: Partial<Record<OrderStatus, string>> = {
@@ -34,9 +42,22 @@ const messages: Record<OrderStatus, string> = {
     CANCELLED: 'This order was cancelled. Please ask at the counter if that is unexpected.',
 };
 
-export default function Show({ order }: { order: Order }) {
+interface Props {
+    order: Order;
+    // How many of the shop's orders placed earlier are still waiting or
+    // printing; null once this order is ready or finished.
+    queue_ahead?: number | null;
+}
+
+export default function Show({ order, queue_ahead: ahead = null }: Props) {
     const open = order.status !== 'COLLECTED' && order.status !== 'CANCELLED';
-    usePoll(5000, { only: ['order'] }, { autoStart: open });
+    const { stop } = usePoll(5000, { only: ['order', 'queue_ahead'] }, { autoStart: open });
+
+    // The poll keeps running after the page loads, so stop it once the order
+    // is collected or cancelled: nothing will change after that.
+    useEffect(() => {
+        if (!open) stop();
+    }, [open, stop]);
 
     const documents = (order.items ?? []).filter((i) => i.kind === 'document');
     const photos = (order.items ?? []).filter((i) => i.kind === 'collage_photo');
@@ -78,6 +99,11 @@ export default function Show({ order }: { order: Order }) {
                         <StatusPill status={order.status} />
                     </Box>
                     <Typography sx={{ mt: 1.5, color: 'text.primary' }}>{messages[order.status]}</Typography>
+                    {ahead !== null && (
+                        <Typography variant="body2" sx={{ mt: 1, fontWeight: 600, color: 'primary.dark' }}>
+                            {queueText(ahead, order.status)}
+                        </Typography>
+                    )}
                     {order.status !== 'CANCELLED' && (
                         <Stepper
                             activeStep={activeStep}
@@ -140,6 +166,11 @@ export default function Show({ order }: { order: Order }) {
                             />
                         )}
                     </Stack>
+                    {(order.service_lines ?? []).length > 0 && (
+                        <Box sx={{ mt: 1.5 }}>
+                            <ServiceLines lines={order.service_lines ?? []} />
+                        </Box>
+                    )}
                     <Divider sx={{ mt: 1 }} />
                     <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ pt: 1.5 }}>
                         <Typography fontWeight={600}>Total</Typography>
@@ -160,10 +191,11 @@ export default function Show({ order }: { order: Order }) {
                 </CardContent>
             </Card>
 
+            {open && <SaveLink code={order.code} texted={Boolean(order.customer_phone)} />}
+
+            {order.shop && <ShopContact shop={order.shop} />}
+
             <Stack spacing={1.5} alignItems="center" sx={{ mt: 3 }}>
-                <Typography variant="body2" color="text.secondary" align="center">
-                    Keep this page open or bookmark it to follow your order.
-                </Typography>
                 {order.shop && (
                     <Button component={RouterLink} href={`/s/${order.shop.slug}`} variant="outlined">
                         Send more files
@@ -171,6 +203,99 @@ export default function Show({ order }: { order: Order }) {
                 )}
             </Stack>
         </PublicLayout>
+    );
+}
+
+function queueText(ahead: number, status: OrderStatus): string {
+    if (status === 'PRINTING') return 'The shop is working on your order now.';
+    if (ahead === 0) return 'Your order is next in line.';
+    return ahead === 1 ? '1 order before yours' : `${ahead} orders before yours`;
+}
+
+// SaveLink reminds customers that this page is the only way back to their
+// order, and makes it easy to keep the link.
+function SaveLink({ code, texted }: { code: string; texted: boolean }) {
+    const [copied, setCopied] = useState(false);
+    const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+    const canCopy = typeof navigator !== 'undefined' && Boolean(navigator.clipboard);
+
+    const copy = async () => {
+        try {
+            await navigator.clipboard.writeText(window.location.href);
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 2500);
+        } catch {
+            setCopied(false);
+        }
+    };
+
+    const share = async () => {
+        try {
+            await navigator.share({ title: `Print order ${code}`, url: window.location.href });
+        } catch {
+            // The customer closed the share sheet; nothing to do.
+        }
+    };
+
+    return (
+        <Card component="section" sx={{ mt: 3, borderRadius: 4, bgcolor: 'rgba(23, 89, 93, 0.04)' }}>
+            <CardContent sx={{ p: { xs: 2, sm: 3 }, pb: '16px !important' }}>
+                <Stack direction="row" spacing={1.25} alignItems="flex-start">
+                    <BookmarkBorderIcon color="primary" sx={{ mt: 0.25 }} />
+                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                        <Typography fontWeight={600}>Save this link</Typography>
+                        <Typography variant="body2" color="text.secondary">
+                            This page is the only way to follow your order. Copy or share the link
+                            {texted ? ", and keep the SMS we send when it's ready." : ' so you can find it again.'}
+                        </Typography>
+                    </Box>
+                </Stack>
+                {(canCopy || canShare) && (
+                    <Stack direction="row" spacing={1} sx={{ mt: 1.5, flexWrap: 'wrap', rowGap: 1 }}>
+                        {canCopy && (
+                            <Button variant="outlined" size="small" startIcon={<ContentCopyIcon />} onClick={copy}>
+                                {copied ? 'Link copied' : 'Copy link'}
+                            </Button>
+                        )}
+                        {canShare && (
+                            <Button variant="outlined" size="small" startIcon={<IosShareIcon />} onClick={share}>
+                                Share
+                            </Button>
+                        )}
+                    </Stack>
+                )}
+            </CardContent>
+        </Card>
+    );
+}
+
+function ShopContact({ shop }: { shop: Shop }) {
+    if (!shop.phone && !shop.address) return null;
+
+    return (
+        <Card component="section" sx={{ mt: 3, borderRadius: 4 }}>
+            <CardContent sx={{ p: { xs: 2, sm: 3 }, pb: '16px !important' }}>
+                <Typography component="h2" variant="h6" sx={{ fontSize: 17 }}>
+                    {shop.name}
+                </Typography>
+                <Stack spacing={1} sx={{ mt: 1 }}>
+                    {shop.address && (
+                        <Stack direction="row" spacing={1} alignItems="flex-start">
+                            <PlaceOutlinedIcon fontSize="small" sx={{ color: 'text.secondary', mt: 0.25 }} />
+                            <Typography variant="body2">{shop.address}</Typography>
+                        </Stack>
+                    )}
+                    {shop.phone && (
+                        <Stack direction="row" spacing={1} alignItems="center">
+                            <CallOutlinedIcon fontSize="small" sx={{ color: 'text.secondary' }} />
+                            <MuiLink href={telHref(shop.phone)} variant="body2" fontWeight={600}>
+                                Call {shop.phone}
+                            </MuiLink>
+                        </Stack>
+                    )}
+                </Stack>
+            </CardContent>
+        </Card>
     );
 }
 

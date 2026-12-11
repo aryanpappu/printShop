@@ -75,6 +75,10 @@ export interface Order {
     updated_at: string;
     shop?: Shop;
     items?: OrderItem[];
+    /** online for QR orders, counter for walk-in orders staff enter. */
+    source?: OrderSource;
+    /** Non-print services on the order, such as lamination. */
+    service_lines?: OrderServiceLine[];
 }
 
 export interface PrintSettings {
@@ -82,4 +86,28 @@ export interface PrintSettings {
     color_mode: ColorMode;
     sides: Sides;
     binding: Binding;
+}
+
+export type OrderSource = 'online' | 'counter';
+export type ServiceUnit = 'page' | 'piece' | 'set' | 'photo' | 'hour' | 'form';
+
+export interface Service {
+    id: number;
+    shop_id: number;
+    name: string;
+    unit: ServiceUnit;
+    price_paisa: number;
+    active: boolean;
+    sort_order: number;
+}
+
+/** A service on an order, with the name and price copied when it was placed. */
+export interface OrderServiceLine {
+    id: number;
+    service_id: number | null;
+    name: string;
+    unit: ServiceUnit;
+    unit_paisa: number;
+    quantity: number;
+    subtotal_paisa: number;
 }

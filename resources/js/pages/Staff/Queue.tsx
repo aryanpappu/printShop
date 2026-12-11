@@ -1,12 +1,19 @@
 import { Head, router, usePage, usePoll } from '@inertiajs/react';
+import AddIcon from '@mui/icons-material/Add';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import DownloadIcon from '@mui/icons-material/Download';
+import FolderZipIcon from '@mui/icons-material/FolderZip';
 import InsertDriveFileIcon from '@mui/icons-material/InsertDriveFile';
+import KeyboardIcon from '@mui/icons-material/Keyboard';
 import LocalPrintshopIcon from '@mui/icons-material/LocalPrintshop';
+import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive';
 import PhoneIcon from '@mui/icons-material/Phone';
 import PhotoLibraryIcon from '@mui/icons-material/PhotoLibrary';
 import StickyNote2Icon from '@mui/icons-material/StickyNote2';
+import StorefrontIcon from '@mui/icons-material/Storefront';
 import TaskAltIcon from '@mui/icons-material/TaskAlt';
+import VolumeOffIcon from '@mui/icons-material/VolumeOff';
+import VolumeUpIcon from '@mui/icons-material/VolumeUp';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -20,6 +27,7 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
 import Divider from '@mui/material/Divider';
+import IconButton from '@mui/material/IconButton';
 import MuiLink from '@mui/material/Link';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
@@ -30,12 +38,26 @@ import TableCell from '@mui/material/TableCell';
 import TableContainer from '@mui/material/TableContainer';
 import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
+import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
-import { useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import ContactCustomer from '@/components/ContactCustomer';
+import ServiceLines from '@/components/ServiceLines';
 import StatusPill from '@/components/StatusPill';
 import StaffLayout from '@/layouts/StaffLayout';
+import {
+    askNotifyPermission,
+    beep,
+    isMuted,
+    notify,
+    notifyPermission,
+    setMuted as saveMuted,
+    unlockSound,
+} from '@/lib/alerts';
+import type { NotifyPermission } from '@/lib/alerts';
+import { FOCUS_SEARCH_KEY } from '@/lib/counter';
 import { bindingLabels, colorLabels, npr, paperLabels, sidesLabels, timeAgo } from '@/lib/format';
 import type { Order, OrderStatus, PaymentStatus, Shop } from '@/types';
 
@@ -44,6 +66,7 @@ interface Props {
     open: Order[];
     finished: Order[];
     is_owner: boolean;
+    open_total?: number;
 }
 
 const columns: { status: OrderStatus; title: string; accent: string }[] = [
@@ -58,15 +81,92 @@ const nextStep: Partial<Record<OrderStatus, { status: OrderStatus; label: string
     READY: { status: 'COLLECTED', label: 'Collected', icon: <TaskAltIcon /> },
 };
 
+const shortcuts: [string, string][] = [
+    ['N', 'New counter order'],
+    ['/', 'Search orders'],
+    ['← ↑ → ↓', 'Pick an order card'],
+    ['Enter', 'Move the picked order on (start printing, ready, collected)'],
+    ['D', "Download the picked order's files as a ZIP"],
+    ['Esc', 'Clear the pick'],
+    ['?', 'Show these shortcuts'],
+];
+
 function update(order: Order, data: { status?: OrderStatus; payment_status?: PaymentStatus }) {
     router.patch(`/staff/orders/${order.id}`, data, { preserveScroll: true, preserveState: true });
 }
 
-export default function Queue({ shop, open, finished }: Props) {
+function hasFiles(order: Order) {
+    return (order.items ?? []).length > 0;
+}
+
+function zipUrl(order: Order) {
+    return `/staff/orders/${order.id}/files.zip`;
+}
+
+function typing(target: EventTarget | null) {
+    if (!(target instanceof HTMLElement)) return false;
+    return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
+}
+
+export default function Queue({ shop, open, finished, open_total }: Props) {
     usePoll(5000, { only: ['open', 'finished'] });
     const { errors } = usePage().props as { errors?: Record<string, string> };
     const [cancelling, setCancelling] = useState<Order | null>(null);
     const [dialogOpen, setDialogOpen] = useState(false);
+    const [helpOpen, setHelpOpen] = useState(false);
+    const [muted, setMuted] = useState(false);
+    const [permission, setPermission] = useState<NotifyPermission>('unsupported');
+    const [selected, setSelected] = useState<string | null>(null);
+    const known = useRef<Set<string> | null>(null);
+
+    const grouped = useMemo(() => columns.map((column) => open.filter((o) => o.status === column.status)), [open]);
+
+    useEffect(() => {
+        setMuted(isMuted());
+        setPermission(notifyPermission());
+
+        // Browsers play sound only after the page has been touched once.
+        const unlock = () => unlockSound();
+        window.addEventListener('pointerdown', unlock);
+        window.addEventListener('keydown', unlock);
+        return () => {
+            window.removeEventListener('pointerdown', unlock);
+            window.removeEventListener('keydown', unlock);
+        };
+    }, []);
+
+    // Alert only for orders that weren't in the previous poll. Counter orders
+    // are entered by staff themselves, so they never beep.
+    useEffect(() => {
+        const ids = new Set(open.map((o) => o.id));
+        if (known.current === null) {
+            known.current = ids;
+            return;
+        }
+
+        const arrived = open.filter((o) => !known.current!.has(o.id) && o.source !== 'counter');
+        known.current = ids;
+        if (arrived.length === 0) return;
+
+        if (!isMuted()) beep();
+        if (document.visibilityState !== 'visible' || !document.hasFocus()) {
+            notify(
+                arrived.length === 1 ? `New order ${arrived[0].code}` : `${arrived.length} new orders`,
+                arrived.length === 1
+                    ? `${arrived[0].customer_name}, ${npr(arrived[0].total_paisa)}`
+                    : `${shop.name}: ${arrived.map((o) => o.code).join(', ')}`,
+            );
+        }
+    }, [open, shop.name]);
+
+    // Forget a picked card once it leaves the queue.
+    useEffect(() => {
+        if (selected && !open.some((o) => o.id === selected)) setSelected(null);
+    }, [open, selected]);
+
+    useEffect(() => {
+        if (selected) document.getElementById(`order-${selected}`)?.scrollIntoView({ block: 'nearest' });
+    }, [selected]);
 
     const askCancel = (order: Order) => {
         setCancelling(order);
@@ -78,43 +178,203 @@ export default function Queue({ shop, open, finished }: Props) {
         setDialogOpen(false);
     };
 
+    const toggleMuted = () => {
+        const next = !muted;
+        setMuted(next);
+        saveMuted(next);
+        if (!next) {
+            unlockSound();
+            beep();
+        }
+    };
+
+    const turnOnNotifications = async () => {
+        setPermission(await askNotifyPermission());
+    };
+
+    const move = useCallback(
+        (key: string) => {
+            const position = (id: string | null) => {
+                for (let c = 0; c < grouped.length; c++) {
+                    const r = grouped[c].findIndex((o) => o.id === id);
+                    if (r >= 0) return { c, r };
+                }
+                return null;
+            };
+
+            const at = position(selected);
+            if (!at) {
+                const first = grouped.find((list) => list.length > 0)?.[0];
+                setSelected(first?.id ?? null);
+                return;
+            }
+
+            if (key === 'ArrowUp' || key === 'ArrowDown') {
+                const list = grouped[at.c];
+                const r = Math.min(list.length - 1, Math.max(0, at.r + (key === 'ArrowDown' ? 1 : -1)));
+                setSelected(list[r].id);
+                return;
+            }
+
+            const step = key === 'ArrowRight' ? 1 : -1;
+            for (let c = at.c + step; c >= 0 && c < grouped.length; c += step) {
+                if (grouped[c].length > 0) {
+                    setSelected(grouped[c][Math.min(at.r, grouped[c].length - 1)].id);
+                    return;
+                }
+            }
+        },
+        [grouped, selected],
+    );
+
+    useEffect(() => {
+        const onKey = (event: KeyboardEvent) => {
+            if (event.ctrlKey || event.metaKey || event.altKey || typing(event.target)) return;
+            // Enter on a focused button or link already presses it.
+            if (event.key === 'Enter' && event.target instanceof HTMLElement && event.target.closest('a, button')) {
+                return;
+            }
+            if (dialogOpen || helpOpen) return;
+
+            const order = open.find((o) => o.id === selected);
+            switch (event.key) {
+                case 'n':
+                case 'N':
+                    event.preventDefault();
+                    router.visit('/staff/orders/new');
+                    break;
+                case '/':
+                    event.preventDefault();
+                    sessionStorage.setItem(FOCUS_SEARCH_KEY, '1');
+                    router.visit('/staff/orders');
+                    break;
+                case '?':
+                    event.preventDefault();
+                    setHelpOpen(true);
+                    break;
+                case 'ArrowUp':
+                case 'ArrowDown':
+                case 'ArrowLeft':
+                case 'ArrowRight':
+                    event.preventDefault();
+                    move(event.key);
+                    break;
+                case 'Enter': {
+                    const next = order ? nextStep[order.status] : undefined;
+                    if (order && next) {
+                        event.preventDefault();
+                        update(order, { status: next.status });
+                    }
+                    break;
+                }
+                case 'd':
+                case 'D':
+                    if (order && hasFiles(order)) {
+                        event.preventDefault();
+                        window.location.assign(zipUrl(order));
+                    }
+                    break;
+                case 'Escape':
+                    setSelected(null);
+                    break;
+            }
+        };
+
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [open, selected, move, dialogOpen, helpOpen]);
+
+    const title = open.length > 0 ? `(${open.length}) Print queue` : 'Print queue';
+
     return (
         <StaffLayout shopName={shop.name}>
-            <Head title="Print queue" />
+            <Head title={title} />
 
             <Stack
                 direction={{ xs: 'column', sm: 'row' }}
-                spacing={1}
-                sx={{ mb: 2.5, justifyContent: 'space-between', alignItems: { xs: 'flex-start', sm: 'flex-end' } }}
+                spacing={1.5}
+                sx={{ mb: 2.5, justifyContent: 'space-between', alignItems: { xs: 'stretch', sm: 'flex-end' } }}
             >
                 <Box>
                     <Typography variant="h5" component="h1">
                         Print queue
                     </Typography>
-                    <Typography variant="body2" color="text.secondary">
-                        {open.length === 0
-                            ? 'No open orders right now.'
-                            : `${open.length} open order${open.length === 1 ? '' : 's'}`}
-                    </Typography>
+                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', color: 'text.secondary' }}>
+                        <Box
+                            sx={{
+                                width: 8,
+                                height: 8,
+                                borderRadius: '50%',
+                                bgcolor: 'success.main',
+                                boxShadow: (theme) => `0 0 0 4px ${alpha(theme.palette.success.main, 0.18)}`,
+                            }}
+                        />
+                        <Typography variant="body2">
+                            {open.length === 0
+                                ? 'No open orders right now. Live, refreshes every few seconds.'
+                                : `${open.length} open order${open.length === 1 ? '' : 's'}. Live, refreshes every few seconds.`}
+                        </Typography>
+                    </Stack>
                 </Box>
-                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', color: 'text.secondary' }}>
-                    <Box
-                        sx={{
-                            width: 8,
-                            height: 8,
-                            borderRadius: '50%',
-                            bgcolor: 'success.main',
-                            boxShadow: (theme) => `0 0 0 4px ${alpha(theme.palette.success.main, 0.18)}`,
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }} useFlexGap>
+                    <Tooltip title={muted ? 'New-order sound is off' : 'New-order sound is on'}>
+                        <IconButton
+                            onClick={toggleMuted}
+                            aria-label={muted ? 'Turn on the new-order sound' : 'Mute the new-order sound'}
+                            aria-pressed={muted}
+                        >
+                            {muted ? <VolumeOffIcon /> : <VolumeUpIcon />}
+                        </IconButton>
+                    </Tooltip>
+                    {permission === 'default' && (
+                        <Button color="inherit" startIcon={<NotificationsActiveIcon />} onClick={turnOnNotifications}>
+                            Turn on alerts
+                        </Button>
+                    )}
+                    <Tooltip title="Keyboard shortcuts (?)">
+                        <IconButton
+                            onClick={() => setHelpOpen(true)}
+                            aria-label="Keyboard shortcuts"
+                            sx={{ display: { xs: 'none', md: 'inline-flex' } }}
+                        >
+                            <KeyboardIcon />
+                        </IconButton>
+                    </Tooltip>
+                    <Button
+                        variant="contained"
+                        size="large"
+                        startIcon={<AddIcon />}
+                        href="/staff/orders/new"
+                        onClick={(event) => {
+                            event.preventDefault();
+                            router.visit('/staff/orders/new');
                         }}
-                    />
-                    <Typography variant="caption">Live, refreshes every few seconds</Typography>
+                        sx={{ flexGrow: { xs: 1, sm: 0 }, minHeight: 48 }}
+                    >
+                        New counter order
+                    </Button>
                 </Stack>
             </Stack>
 
-            <Stack spacing={1.5} sx={{ mb: shop.accepting_orders === false || errors?.status ? 2.5 : 0 }}>
+            {open_total !== undefined && open_total > open.length && (
+                <Alert severity="info" sx={{ mb: 2 }}>
+                    Showing the oldest {open.length} of {open_total} open orders. Finish some to see the rest.
+                </Alert>
+            )}
+
+            <Stack
+                spacing={1.5}
+                sx={{ mb: shop.accepting_orders === false || errors?.status || permission === 'denied' ? 2.5 : 0 }}
+            >
                 {shop.accepting_orders === false && (
                     <Alert severity="warning">
                         Online orders are switched off. Customers see a notice when they scan your QR code.
+                    </Alert>
+                )}
+                {permission === 'denied' && (
+                    <Alert severity="info">
+                        Browser alerts are blocked for this site. The sound and the count in the tab title still tell
+                        you about new orders. To get alerts, allow notifications in the browser's site settings.
                     </Alert>
                 )}
                 {errors?.status && <Alert severity="error">{errors.status}</Alert>}
@@ -128,12 +388,13 @@ export default function Queue({ shop, open, finished }: Props) {
                     alignItems: 'start',
                 }}
             >
-                {columns.map((column) => {
-                    const orders = open.filter((o) => o.status === column.status);
+                {columns.map((column, c) => {
+                    const orders = grouped[c];
                     return (
                         <Box
                             component="section"
                             key={column.status}
+                            aria-label={column.title}
                             sx={{
                                 bgcolor: (theme) => alpha(theme.palette.text.primary, 0.04),
                                 borderRadius: 1.5,
@@ -167,7 +428,13 @@ export default function Queue({ shop, open, finished }: Props) {
                                     </Typography>
                                 )}
                                 {orders.map((order) => (
-                                    <OrderCard key={order.id} order={order} onCancel={askCancel} />
+                                    <OrderCard
+                                        key={order.id}
+                                        order={order}
+                                        shopName={shop.name}
+                                        selected={order.id === selected}
+                                        onCancel={askCancel}
+                                    />
                                 ))}
                             </Stack>
                         </Box>
@@ -197,9 +464,22 @@ export default function Queue({ shop, open, finished }: Props) {
                             </TableHead>
                             <TableBody>
                                 {finished.map((order) => (
-                                    <TableRow key={order.id} hover sx={{ '&:last-child td': { borderBottom: 0 } }}>
+                                    <TableRow
+                                        key={order.id}
+                                        hover
+                                        onClick={() => router.visit(`/staff/orders/${order.id}`)}
+                                        sx={{ cursor: 'pointer', '&:last-child td': { borderBottom: 0 } }}
+                                    >
                                         <TableCell sx={{ fontFamily: 'monospace', fontWeight: 700 }}>
                                             {order.code}
+                                            {order.source === 'counter' && (
+                                                <Chip
+                                                    size="small"
+                                                    label="Counter"
+                                                    variant="outlined"
+                                                    sx={{ ml: 1, fontFamily: 'inherit' }}
+                                                />
+                                            )}
                                         </TableCell>
                                         <TableCell>{order.customer_name}</TableCell>
                                         <TableCell>
@@ -248,22 +528,93 @@ export default function Queue({ shop, open, finished }: Props) {
                     </Button>
                 </DialogActions>
             </Dialog>
+
+            <Dialog
+                open={helpOpen}
+                onClose={() => setHelpOpen(false)}
+                aria-labelledby="shortcuts-title"
+                fullWidth
+                maxWidth="xs"
+            >
+                <DialogTitle id="shortcuts-title">Keyboard shortcuts</DialogTitle>
+                <DialogContent>
+                    <Table size="small">
+                        <TableBody>
+                            {shortcuts.map(([keys, what]) => (
+                                <TableRow key={keys} sx={{ '&:last-child td': { borderBottom: 0 } }}>
+                                    <TableCell sx={{ whiteSpace: 'nowrap', width: '1%', pl: 0 }}>
+                                        <Box
+                                            component="kbd"
+                                            sx={{
+                                                fontFamily: 'monospace',
+                                                fontWeight: 700,
+                                                px: 0.75,
+                                                py: 0.25,
+                                                borderRadius: 0.75,
+                                                border: 1,
+                                                borderColor: 'divider',
+                                                bgcolor: 'background.default',
+                                            }}
+                                        >
+                                            {keys}
+                                        </Box>
+                                    </TableCell>
+                                    <TableCell sx={{ pr: 0 }}>{what}</TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                </DialogContent>
+                <DialogActions sx={{ px: 3, pb: 2 }}>
+                    <Button onClick={() => setHelpOpen(false)} autoFocus>
+                        Close
+                    </Button>
+                </DialogActions>
+            </Dialog>
         </StaffLayout>
     );
 }
 
-function OrderCard({ order, onCancel }: { order: Order; onCancel: (order: Order) => void }) {
+function OrderCard({
+    order,
+    shopName,
+    selected,
+    onCancel,
+}: {
+    order: Order;
+    shopName: string;
+    selected: boolean;
+    onCancel: (order: Order) => void;
+}) {
     const next = nextStep[order.status];
     const documents = (order.items ?? []).filter((i) => i.kind === 'document');
     const photos = (order.items ?? []).filter((i) => i.kind === 'collage_photo');
+    const services = order.service_lines ?? [];
     const paid = order.payment_status === 'PAID';
 
     return (
-        <Card component="article" elevation={0} sx={{ boxShadow: '0 1px 2px rgba(28, 25, 23, 0.06)' }}>
+        <Card
+            component="article"
+            id={`order-${order.id}`}
+            elevation={0}
+            aria-current={selected ? 'true' : undefined}
+            sx={{
+                boxShadow: '0 1px 2px rgba(28, 25, 23, 0.06)',
+                outline: selected ? 3 : 0,
+                outlineColor: 'primary.main',
+                outlineOffset: 2,
+            }}
+        >
             <CardContent sx={{ pb: 1 }}>
                 <Stack direction="row" spacing={1} sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
                     <Box sx={{ minWidth: 0 }}>
-                        <Typography
+                        <MuiLink
+                            href={`/staff/orders/${order.id}`}
+                            underline="hover"
+                            onClick={(event) => {
+                                event.preventDefault();
+                                router.visit(`/staff/orders/${order.id}`);
+                            }}
                             sx={{
                                 fontFamily: 'monospace',
                                 fontSize: 22,
@@ -271,10 +622,11 @@ function OrderCard({ order, onCancel }: { order: Order; onCancel: (order: Order)
                                 letterSpacing: '0.08em',
                                 color: 'primary.dark',
                                 lineHeight: 1.2,
+                                display: 'block',
                             }}
                         >
                             {order.code}
-                        </Typography>
+                        </MuiLink>
                         <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
                             {order.customer_name}
                         </Typography>
@@ -294,19 +646,33 @@ function OrderCard({ order, onCancel }: { order: Order; onCancel: (order: Order)
                         <Typography variant="caption" color="text.secondary">
                             {timeAgo(order.created_at)}
                         </Typography>
-                        <Chip
-                            size="small"
-                            label={paperLabels[order.paper_size]}
-                            sx={{
-                                fontWeight: 700,
-                                color: 'primary.dark',
-                                bgcolor: (theme) => alpha(theme.palette.primary.main, 0.1),
-                            }}
-                        />
+                        <Stack direction="row" spacing={0.5}>
+                            {order.source === 'counter' && (
+                                <Chip
+                                    size="small"
+                                    icon={<StorefrontIcon />}
+                                    label="Counter"
+                                    variant="outlined"
+                                    sx={{ fontWeight: 600 }}
+                                />
+                            )}
+                            {hasFiles(order) && (
+                                <Chip
+                                    size="small"
+                                    label={paperLabels[order.paper_size]}
+                                    sx={{
+                                        fontWeight: 700,
+                                        color: 'primary.dark',
+                                        bgcolor: (theme) => alpha(theme.palette.primary.main, 0.1),
+                                    }}
+                                />
+                            )}
+                        </Stack>
                     </Stack>
                 </Stack>
 
                 <Stack spacing={1} sx={{ mt: 1.5 }}>
+                    <ServiceLines lines={services} showPrices={false} />
                     {documents.map((item) => (
                         <Box
                             key={item.id}
@@ -374,6 +740,17 @@ function OrderCard({ order, onCancel }: { order: Order; onCancel: (order: Order)
                             </Stack>
                         </Box>
                     )}
+                    {documents.length + photos.length > 1 && (
+                        <Button
+                            size="small"
+                            variant="text"
+                            startIcon={<FolderZipIcon />}
+                            href={zipUrl(order)}
+                            sx={{ alignSelf: 'flex-start' }}
+                        >
+                            Download all ({documents.length + photos.length} files)
+                        </Button>
+                    )}
                 </Stack>
 
                 {order.note && (
@@ -391,7 +768,6 @@ function OrderCard({ order, onCancel }: { order: Order; onCancel: (order: Order)
                         {npr(order.total_paisa)}
                     </Typography>
                     <Chip
-                        size="small"
                         clickable
                         onClick={() => update(order, { payment_status: paid ? 'UNPAID' : 'PAID' })}
                         icon={paid ? <CheckCircleIcon /> : undefined}
@@ -399,9 +775,15 @@ function OrderCard({ order, onCancel }: { order: Order; onCancel: (order: Order)
                         color={paid ? 'success' : 'error'}
                         variant={paid ? 'filled' : 'outlined'}
                         title={paid ? 'Paid. Click to mark unpaid' : 'Mark this order as paid'}
-                        sx={{ fontWeight: 700 }}
+                        sx={{ fontWeight: 700, height: 36, px: 0.5 }}
                     />
                 </Stack>
+
+                {order.customer_phone && (
+                    <Box sx={{ mt: 1 }}>
+                        <ContactCustomer order={order} shopName={shopName} />
+                    </Box>
+                )}
             </CardContent>
 
             <Divider />
@@ -410,14 +792,21 @@ function OrderCard({ order, onCancel }: { order: Order; onCancel: (order: Order)
                 {next && (
                     <Button
                         variant="contained"
+                        size="large"
                         fullWidth
                         startIcon={next.icon}
                         onClick={() => update(order, { status: next.status })}
+                        sx={{ minHeight: 48 }}
                     >
                         {next.label}
                     </Button>
                 )}
-                <Button color="inherit" onClick={() => onCancel(order)} sx={{ color: 'text.secondary', flexShrink: 0 }}>
+                <Button
+                    color="inherit"
+                    size="large"
+                    onClick={() => onCancel(order)}
+                    sx={{ color: 'text.secondary', flexShrink: 0, minHeight: 48 }}
+                >
                     Cancel
                 </Button>
             </CardActions>

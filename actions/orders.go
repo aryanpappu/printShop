@@ -42,15 +42,22 @@ type ItemRequest struct {
 // shop's queue. Prices always come from the shop's current rates, never from
 // the browser.
 func PlaceOrder(ctx context.Context, shop models.Shop, req OrderRequest) (models.Order, error) {
-	rates, err := shop.Rates(ctx)
-	if err != nil {
-		return models.Order{}, fmt.Errorf("place order: load rates: %w", err)
-	}
-
 	items := uniformItems(req)
 
 	var order models.Order
-	err = db.Transaction(ctx, func(ctx context.Context) error {
+	err := db.Transaction(ctx, func(ctx context.Context) error {
+		// Read the prices under a shared lock on the shop, which SavePrices
+		// locks for update, so an order is never priced from half of an old
+		// price list and half of a new one.
+		current, err := model.Query[models.Shop]().WhereEq("id", shop.ID).SharedLock().First(ctx)
+		if err != nil {
+			return fmt.Errorf("place order: lock shop: %w", err)
+		}
+		rates, err := current.Rates(ctx)
+		if err != nil {
+			return fmt.Errorf("place order: load rates: %w", err)
+		}
+
 		uploads, err := claimableUploads(ctx, shop.ID, items, req.CollageUploadIDs)
 		if err != nil {
 			return err
@@ -72,6 +79,11 @@ func PlaceOrder(ctx context.Context, shop models.Shop, req OrderRequest) (models
 		}
 		lines = append(lines, collageLines(req.CollageUploadIDs, uploads)...)
 
+		orderTotal, err := pricing.Add(total, collageCost)
+		if err != nil {
+			return err
+		}
+
 		order = models.Order{
 			ShopID:        shop.ID,
 			Code:          code,
@@ -82,7 +94,7 @@ func PlaceOrder(ctx context.Context, shop models.Shop, req OrderRequest) (models
 			Note:          req.Note,
 			CollageSheets: sheets,
 			CollagePaisa:  collageCost,
-			TotalPaisa:    total + collageCost,
+			TotalPaisa:    orderTotal,
 		}
 		if err := model.Create(ctx, &order); err != nil {
 			return fmt.Errorf("place order: create: %w", err)
@@ -186,7 +198,10 @@ func priceItems(rates pricing.Rates, size pricing.PaperSize, items []ItemRequest
 			return nil, 0, err
 		}
 
-		total += cost
+		total, err = pricing.Add(total, cost)
+		if err != nil {
+			return nil, 0, err
+		}
 		lines = append(lines, models.OrderItem{
 			UploadID:      upload.ID,
 			Kind:          models.DocumentItem,

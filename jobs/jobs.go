@@ -1,3 +1,7 @@
 package jobs
 
-var All = []any{}
+import "app/support/heartbeat"
+
+var All = []any{
+	heartbeat.Beat{},
+}

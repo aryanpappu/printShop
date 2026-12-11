@@ -9,7 +9,9 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
+	"app/handlers/account"
 	"app/handlers/team"
+	"app/services"
 )
 
 type ResetPassword struct {
@@ -28,6 +30,9 @@ func Update(r *web.Request) *web.Response {
 	member, err := team.FindMember(r)
 	if err != nil {
 		return web.Fail(err)
+	}
+	if services.From(r).Demo.IsDemoLogin(member.Email) {
+		return web.Invalid("password", account.DemoLoginLocked)
 	}
 
 	form, err := r.Validate[ResetPassword]()

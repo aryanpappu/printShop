@@ -94,7 +94,20 @@ func (r Rates) ItemCost(size PaperSize, item Item) (int64, error) {
 		binding = price
 	}
 
-	return item.Pages*item.Copies*rate + binding*item.Copies, nil
+	pages, err := Mul(item.Pages, item.Copies)
+	if err != nil {
+		return 0, err
+	}
+	printing, err := Mul(pages, rate)
+	if err != nil {
+		return 0, err
+	}
+	bindings, err := Mul(binding, item.Copies)
+	if err != nil {
+		return 0, err
+	}
+
+	return Add(printing, bindings)
 }
 
 // CollageSheets is the number of sheets needed to print the photos.
@@ -119,7 +132,16 @@ func (r Rates) CollageCost(size PaperSize, photos int) (sheets int64, cost int64
 		return 0, 0, fmt.Errorf("%w: %s colour photo sheet", ErrNoRate, size)
 	}
 
-	return sheets, sheets * (rate + r.CollageSheetFee), nil
+	perSheet, err := Add(rate, r.CollageSheetFee)
+	if err != nil {
+		return 0, 0, err
+	}
+	cost, err = Mul(sheets, perSheet)
+	if err != nil {
+		return 0, 0, err
+	}
+
+	return sheets, cost, nil
 }
 
 // Defaults is a starting price list for a new shop in Kathmandu, in paisa.

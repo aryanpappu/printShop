@@ -114,7 +114,8 @@ type Report struct {
 //
 //   - orders: every order placed that day, whatever its status
 //   - collected / cancelled: those orders now in that status
-//   - revenue: the total of those orders marked PAID
+//   - revenue: the total of those orders marked PAID, cancelled ones left
+//     out (a cancelled order was never printed; its money went back)
 //   - unpaid: the total of those orders still UNPAID and not cancelled
 const reportDaysSQL = `
 select
@@ -122,7 +123,7 @@ select
 	count(*)::bigint as orders,
 	count(*) filter (where status = 'COLLECTED')::bigint as collected,
 	count(*) filter (where status = 'CANCELLED')::bigint as cancelled,
-	coalesce(sum(total_paisa) filter (where payment_status = 'PAID'), 0)::bigint as revenue_paisa,
+	coalesce(sum(total_paisa) filter (where payment_status = 'PAID' and status <> 'CANCELLED'), 0)::bigint as revenue_paisa,
 	coalesce(sum(total_paisa) filter (where payment_status = 'UNPAID' and status <> 'CANCELLED'), 0)::bigint as unpaid_paisa
 from orders
 where shop_id = ? and created_at >= ? and created_at < ?

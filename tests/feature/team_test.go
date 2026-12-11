@@ -85,7 +85,7 @@ func TestANewMemberNeedsValidDetails(t *testing.T) {
 
 	client.ActingAs(&owner).PostJSON("/staff/team", map[string]any{
 		"name": "Copy", "email": owner.Email, "password": "long-enough", "role": "staff",
-	}).AssertUnprocessable().AssertInvalidMessage("email", "already has an account")
+	}).AssertUnprocessable().AssertInvalidMessage("email", "can't be used")
 
 	client.AssertDatabaseCount("users", 1)
 }

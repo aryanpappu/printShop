@@ -1,20 +1,43 @@
 import { Head, useForm } from '@inertiajs/react';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import Box from '@mui/material/Box';
+import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
 import Checkbox from '@mui/material/Checkbox';
+import Divider from '@mui/material/Divider';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import { useState } from 'react';
 import type { FormEvent } from 'react';
 
 import PublicLayout from '@/layouts/PublicLayout';
 
-export default function Login() {
+interface DemoLogin {
+    label: string;
+    email: string;
+    password: string;
+}
+
+export default function Login({ demo_logins }: { demo_logins: DemoLogin[] | null }) {
     const form = useForm({ email: '', password: '', remember: false });
+    const [signingIn, setSigningIn] = useState<string | null>(null);
+
+    // Signs in with a demo login through the same form, so a refusal (such as
+    // the rate limit) shows under the email field.
+    const signInAs = (login: DemoLogin) => {
+        setSigningIn(login.email);
+        form.transform(() => ({ email: login.email, password: login.password, remember: false }));
+        form.post('/login', {
+            onFinish: () => {
+                form.transform((data) => data);
+                setSigningIn(null);
+            },
+        });
+    };
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -85,6 +108,35 @@ export default function Login() {
                         <Button type="submit" variant="contained" size="large" disabled={form.processing} fullWidth>
                             Log in
                         </Button>
+                        {demo_logins && demo_logins.length > 0 && (
+                            <>
+                                <Divider>or try the demo</Divider>
+                                <Alert severity="info" variant="outlined" sx={{ borderRadius: 3 }}>
+                                    This is a demo. Anyone can sign in with these logins, and the demo shop resets every
+                                    night.
+                                    {demo_logins.map((login) => (
+                                        <Typography key={login.email} variant="body2" sx={{ mt: 0.5 }}>
+                                            {login.label}: <strong>{login.email}</strong> /{' '}
+                                            <strong>{login.password}</strong>
+                                        </Typography>
+                                    ))}
+                                </Alert>
+                                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+                                    {demo_logins.map((login) => (
+                                        <Button
+                                            key={login.email}
+                                            variant="outlined"
+                                            size="large"
+                                            fullWidth
+                                            disabled={signingIn !== null || form.processing}
+                                            onClick={() => signInAs(login)}
+                                        >
+                                            Sign in as {login.label.toLowerCase()}
+                                        </Button>
+                                    ))}
+                                </Stack>
+                            </>
+                        )}
                     </Stack>
                 </CardContent>
             </Card>

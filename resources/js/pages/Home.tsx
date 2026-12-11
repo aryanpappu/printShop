@@ -14,7 +14,6 @@ import Typography from '@mui/material/Typography';
 import type { AnchorHTMLAttributes, Ref } from 'react';
 
 import PublicLayout from '@/layouts/PublicLayout';
-import type { Shop } from '@/types';
 
 const howItWorks = [
     { icon: QrCode2Icon, label: 'Scan the QR' },
@@ -22,7 +21,13 @@ const howItWorks = [
     { icon: PrintIcon, label: 'Collect & pay' },
 ];
 
-export default function Home({ shops }: { shops: Shop[] }) {
+interface ListedShop {
+    slug: string;
+    name: string;
+    address: string;
+}
+
+export default function Home({ shops, directory }: { shops: ListedShop[]; directory: boolean }) {
     return (
         <PublicLayout>
             <Head title="Print from your phone" />
@@ -92,68 +97,76 @@ export default function Home({ shops }: { shops: Shop[] }) {
                 </Stack>
             </Box>
 
-            <Typography component="h2" variant="h6" sx={{ mt: 4, mb: 1.5, fontSize: 18 }}>
-                Shops on Chhapo
-            </Typography>
-            {shops.length === 0 ? (
-                <Typography variant="body2" color="text.secondary">
-                    No shops yet.
-                </Typography>
-            ) : (
-                <Stack component="ul" spacing={1.5} sx={{ listStyle: 'none', m: 0, p: 0 }}>
-                    {shops.map((shop) => (
-                        <li key={shop.id}>
-                            <Card
-                                sx={{
-                                    borderRadius: 4,
-                                    transition: 'border-color .15s',
-                                    '&:hover': { borderColor: 'primary.main' },
-                                }}
-                            >
-                                <CardActionArea
-                                    component={RouterLink}
-                                    href={`/s/${shop.slug}`}
-                                    sx={{ display: 'flex', alignItems: 'center', gap: 2, px: 2.5, py: 2 }}
-                                >
-                                    <Box
+            {directory ? (
+                <>
+                    <Typography component="h2" variant="h6" sx={{ mt: 4, mb: 1.5, fontSize: 18 }}>
+                        Shops on Chhapo
+                    </Typography>
+                    {shops.length === 0 ? (
+                        <Typography variant="body2" color="text.secondary">
+                            No shops yet.
+                        </Typography>
+                    ) : (
+                        <Stack component="ul" spacing={1.5} sx={{ listStyle: 'none', m: 0, p: 0 }}>
+                            {shops.map((shop) => (
+                                <li key={shop.slug}>
+                                    <Card
                                         sx={{
-                                            display: 'grid',
-                                            placeItems: 'center',
-                                            width: 44,
-                                            height: 44,
-                                            flexShrink: 0,
-                                            borderRadius: 3,
-                                            bgcolor: 'rgba(23, 89, 93, 0.08)',
-                                            color: 'primary.main',
+                                            borderRadius: 4,
+                                            transition: 'border-color .15s',
+                                            '&:hover': { borderColor: 'primary.main' },
                                         }}
                                     >
-                                        <StorefrontIcon />
-                                    </Box>
-                                    <Box sx={{ flex: 1, minWidth: 0 }}>
-                                        <Typography fontWeight={600} noWrap>
-                                            {shop.name}
-                                        </Typography>
-                                        {shop.address && (
-                                            <Typography variant="body2" color="text.secondary" noWrap>
-                                                {shop.address}
-                                            </Typography>
-                                        )}
-                                    </Box>
-                                    <Stack
-                                        direction="row"
-                                        alignItems="center"
-                                        sx={{ color: 'primary.main', flexShrink: 0 }}
-                                    >
-                                        <Typography variant="body2" fontWeight={600}>
-                                            Order
-                                        </Typography>
-                                        <ChevronRightIcon fontSize="small" />
-                                    </Stack>
-                                </CardActionArea>
-                            </Card>
-                        </li>
-                    ))}
-                </Stack>
+                                        <CardActionArea
+                                            component={RouterLink}
+                                            href={`/s/${shop.slug}`}
+                                            sx={{ display: 'flex', alignItems: 'center', gap: 2, px: 2.5, py: 2 }}
+                                        >
+                                            <Box
+                                                sx={{
+                                                    display: 'grid',
+                                                    placeItems: 'center',
+                                                    width: 44,
+                                                    height: 44,
+                                                    flexShrink: 0,
+                                                    borderRadius: 3,
+                                                    bgcolor: 'rgba(23, 89, 93, 0.08)',
+                                                    color: 'primary.main',
+                                                }}
+                                            >
+                                                <StorefrontIcon />
+                                            </Box>
+                                            <Box sx={{ flex: 1, minWidth: 0 }}>
+                                                <Typography fontWeight={600} noWrap>
+                                                    {shop.name}
+                                                </Typography>
+                                                {shop.address && (
+                                                    <Typography variant="body2" color="text.secondary" noWrap>
+                                                        {shop.address}
+                                                    </Typography>
+                                                )}
+                                            </Box>
+                                            <Stack
+                                                direction="row"
+                                                alignItems="center"
+                                                sx={{ color: 'primary.main', flexShrink: 0 }}
+                                            >
+                                                <Typography variant="body2" fontWeight={600}>
+                                                    Order
+                                                </Typography>
+                                                <ChevronRightIcon fontSize="small" />
+                                            </Stack>
+                                        </CardActionArea>
+                                    </Card>
+                                </li>
+                            ))}
+                        </Stack>
+                    )}
+                </>
+            ) : (
+                <Typography variant="body2" color="text.secondary" align="center" sx={{ mt: 4 }}>
+                    Scan the QR code at your print shop's counter to start an order.
+                </Typography>
             )}
 
             <Typography variant="body2" color="text.secondary" align="center" sx={{ mt: 5 }}>

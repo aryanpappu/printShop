@@ -44,6 +44,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 	accounts(route)
 	reporting(route)
+	counter(route)
 
 	route.Fallback(func(*web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)

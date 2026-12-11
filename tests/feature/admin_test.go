@@ -167,7 +167,8 @@ func TestTheSeederAddsThePlatformAdminFromTheEnvironment(t *testing.T) {
 
 	client.AssertDatabaseHas("users", db.Values{"email": "admin@chhapo.example", "super_admin": true, "shop_id": nil})
 	client.AssertDatabaseHas("users", db.Values{"email": "owner@chhapo.test", "role": "owner", "super_admin": false})
-	client.AssertDatabaseCount("users", 2)
+	client.AssertDatabaseHas("users", db.Values{"email": "staff@chhapo.test", "role": "staff", "super_admin": false})
+	client.AssertDatabaseCount("users", 3)
 	client.AssertDatabaseCount("shops", 1)
 
 	client.WithoutRedirects().
@@ -182,6 +183,7 @@ func TestTheSeederSkipsTheAdminWithoutCredentials(t *testing.T) {
 
 	client.Seed()
 
-	client.AssertDatabaseCount("users", 1)
+	// Only the demo shop's owner and staff logins.
+	client.AssertDatabaseCount("users", 2)
 	client.AssertDatabaseMissing("users", db.Values{"super_admin": true})
 }

@@ -9,6 +9,9 @@ import (
 	"app/models"
 )
 
+// MaxOpenOrders is how many open orders the queue page loads.
+const MaxOpenOrders = 200
+
 // Index is the shop's live print queue: every open order, oldest first, plus
 // the orders finished in the last day.
 func Index(r *web.Request) *web.Response {
@@ -26,15 +29,25 @@ func Index(r *web.Request) *web.Response {
 	}
 
 	open, err := model.Query[models.Order]().
-		With("items.upload").
+		With("items.upload", "service_lines").
 		WhereEq("shop_id", shop.ID).
 		WhereIn("status", models.OpenStatuses).
 		OrderBy("created_at").
 		OrderBy("id").
-		Limit(200).
+		Limit(MaxOpenOrders).
 		Get(r)
 	if err != nil {
 		return web.Fail(err)
+	}
+
+	// When more orders are open than the queue shows, say how many, so a
+	// flood of orders can't hide new ones without staff noticing.
+	openTotal := len(open)
+	if len(open) == MaxOpenOrders {
+		openTotal, err = model.Query[models.Order]().WhereEq("shop_id", shop.ID).WhereIn("status", models.OpenStatuses).Count(r)
+		if err != nil {
+			return web.Fail(err)
+		}
 	}
 
 	finished, err := model.Query[models.Order]().
@@ -53,5 +66,7 @@ func Index(r *web.Request) *web.Response {
 		"open":     open,
 		"finished": finished,
 		"is_owner": user.Role == models.Owner,
+		// open_total > len(open) means the queue is cut off at MaxOpenOrders.
+		"open_total": openTotal,
 	})
 }

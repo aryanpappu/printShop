@@ -11,7 +11,7 @@ import (
 	"app/support/pricing"
 )
 
-// OpenShop creates a shop with a starting price list.
+// OpenShop creates a shop with a starting price list and service catalogue.
 func OpenShop(ctx context.Context, shop *models.Shop) error {
 	rates := pricing.Defaults()
 	shop.CollageSheetFee = rates.CollageSheetFee
@@ -20,14 +20,23 @@ func OpenShop(ctx context.Context, shop *models.Shop) error {
 		if err := model.Create(ctx, shop); err != nil {
 			return fmt.Errorf("open shop: %w", err)
 		}
+		if err := AddDefaultServices(ctx, shop.ID); err != nil {
+			return err
+		}
 
 		return SavePrices(ctx, *shop, rates)
 	})
 }
 
-// SavePrices replaces a shop's price list.
+// SavePrices replaces a shop's price list. The shop's row is locked first,
+// so two saves at once run one after the other instead of tripping over the
+// unique index, and orders being placed wait for the new list (see
+// PlaceOrder).
 func SavePrices(ctx context.Context, shop models.Shop, rates pricing.Rates) error {
 	return db.Transaction(ctx, func(ctx context.Context) error {
+		if _, err := model.Query[models.Shop]().WhereEq("id", shop.ID).LockForUpdate().First(ctx); err != nil {
+			return fmt.Errorf("save prices: lock shop: %w", err)
+		}
 		if _, err := model.Query[models.PriceRule]().WhereEq("shop_id", shop.ID).Delete(ctx); err != nil {
 			return fmt.Errorf("save prices: %w", err)
 		}

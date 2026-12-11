@@ -16,4 +16,10 @@ var All = []db.Migration{
 	{Name: "2026_12_11_000007_create_order_items_table", Run: createOrderItemsTable},
 	{Name: "2026_12_11_100001_add_super_admin_to_users_table", Run: addSuperAdminToUsersTable},
 	{Name: "2026_12_11_300001_add_purged_at_to_uploads_table", Run: addPurgedAtToUploadsTable},
+	{Name: "2026_12_12_100001_add_ready_notified_at_to_orders_table", Run: addReadyNotifiedAtToOrdersTable},
+	{Name: "2026_12_12_100002_add_price_checks", Run: addPriceChecks},
+	{Name: "2026_12_12_300001_create_services_table", Run: createServicesTable},
+	{Name: "2026_12_12_300002_add_source_to_orders_table", Run: addSourceToOrdersTable},
+	{Name: "2026_12_12_300003_create_order_service_lines_table", Run: createOrderServiceLinesTable},
+	{Name: "2026_12_12_300004_add_default_services_to_shops", Run: addDefaultServicesToShops},
 }

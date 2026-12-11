@@ -63,11 +63,16 @@ type Order struct {
 	CollageSheets int64             `json:"collage_sheets" db:",default"`
 	CollagePaisa  int64             `json:"collage_paisa" db:",default"`
 	TotalPaisa    int64             `json:"total_paisa"`
-	CreatedAt     time.Time         `json:"created_at"`
-	UpdatedAt     time.Time         `json:"updated_at"`
+	// Source is online for QR orders and counter for walk-in orders staff
+	// enter themselves.
+	Source    OrderSource `json:"source" db:",default"`
+	CreatedAt time.Time   `json:"created_at"`
+	UpdatedAt time.Time   `json:"updated_at"`
 
 	Shop  *Shop       `json:"shop,omitzero" model:"belongs_to"`
 	Items []OrderItem `json:"items,omitzero" model:"has_many"`
+	// ServiceLines are the non-print services on the order, such as lamination.
+	ServiceLines []OrderServiceLine `json:"service_lines,omitzero" model:"has_many"`
 }
 
 type ItemKind string

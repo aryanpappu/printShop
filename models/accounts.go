@@ -21,6 +21,11 @@ func ManageMember(member *User) auth.Ability[User] {
 		if member.ShopID == nil || !user.WorksAt(*member.ShopID) {
 			return auth.DenyAsNotFound()
 		}
+		// A platform admin who also works at a shop is managed by other
+		// platform admins only, so a co-owner can't take over their account.
+		if member.SuperAdmin && !user.SuperAdmin {
+			return auth.DenyAsNotFound()
+		}
 		if user.Role != Owner {
 			return auth.Deny("Only the shop's owners can manage its team.")
 		}

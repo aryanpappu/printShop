@@ -14,9 +14,6 @@ import (
 	"go.laravel.com/web"
 )
 
-// FontsOrigin serves the web fonts that resources/views/app.html links.
-const FontsOrigin = "https://fonts.bunny.net"
-
 // PermissionsPolicy switches off browser features no Chhapo page uses.
 const PermissionsPolicy = "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), browsing-topics=()"
 
@@ -70,11 +67,14 @@ func (Headers) Handle(r *web.Request, next web.Next) *web.Response {
 // "".
 func ContentSecurityPolicy(nonce, dev string) string {
 	scripts := []string{"'self'", "'nonce-" + nonce + "'"}
-	styles := []string{"'self'", "'unsafe-inline'", FontsOrigin}
+	styles := []string{"'self'", "'unsafe-inline'"}
+	// The font is bundled by Vite and served from this site.
+	fonts := []string{"'self'", "data:"}
 	connect := []string{"'self'"}
 	if dev != "" {
 		scripts = append(scripts, dev)
 		styles = append(styles, dev)
+		fonts = append(fonts, dev)
 		connect = append(connect, dev, websocket(dev))
 	}
 
@@ -82,7 +82,7 @@ func ContentSecurityPolicy(nonce, dev string) string {
 		"default-src 'self'",
 		"script-src " + strings.Join(scripts, " "),
 		"style-src " + strings.Join(styles, " "),
-		"font-src 'self' data: " + FontsOrigin,
+		"font-src " + strings.Join(fonts, " "),
 		// blob: lets the order page preview a photo before it's uploaded.
 		"img-src 'self' data: blob:",
 		"connect-src " + strings.Join(connect, " "),

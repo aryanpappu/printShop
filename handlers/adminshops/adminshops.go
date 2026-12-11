@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
+	customerorders "app/handlers/orders"
 	"app/models"
 )
 
@@ -63,6 +64,8 @@ type ShopSummary struct {
 	OrdersCount     int64 `json:"orders_count"`
 	OpenOrdersCount int64 `json:"open_orders_count"`
 	MembersCount    int64 `json:"members_count"`
+	// OrderURL is the shop's public order page, built from APP_URL.
+	OrderURL string `json:"order_url"`
 }
 
 type shopCount struct {
@@ -96,7 +99,12 @@ func Index(r *web.Request) *web.Response {
 
 	summaries := make([]ShopSummary, len(shops))
 	for i, shop := range shops {
+		orderURL, err := customerorders.PublicURL(r, shop)
+		if err != nil {
+			return web.Fail(err)
+		}
 		summaries[i] = ShopSummary{
+			OrderURL:        orderURL,
 			Shop:            shop,
 			OrdersCount:     orders[shop.ID],
 			OpenOrdersCount: open[shop.ID],

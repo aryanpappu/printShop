@@ -26,7 +26,9 @@ func TestPagesSendSecurityHeaders(t *testing.T) {
 		AssertHeaderContains("Content-Security-Policy", "default-src 'self'").
 		AssertHeaderContains("Content-Security-Policy", "frame-ancestors 'self'").
 		AssertHeaderContains("Content-Security-Policy", "object-src 'none'").
-		AssertHeaderContains("Content-Security-Policy", "style-src 'self' 'unsafe-inline' "+security.FontsOrigin).
+		AssertHeaderContains("Content-Security-Policy", "style-src 'self' 'unsafe-inline';").
+		// The font is served from this site, never a third-party CDN.
+		AssertHeaderContains("Content-Security-Policy", "font-src 'self' data:;").
 		AssertHeaderMissing("Strict-Transport-Security")
 
 	// The page's own script tags carry the nonce the policy allows.

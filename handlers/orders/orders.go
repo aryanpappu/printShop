@@ -4,6 +4,7 @@ import (
 	"errors"
 	"uuid"
 
+	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
@@ -11,9 +12,16 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/handlers/uploads"
 	"app/models"
 	"app/support/pricing"
 )
+
+// MobilePattern accepts a Nepali mobile number (98XXXXXXXX or 97XXXXXXXX),
+// with an optional +977 prefix and spaces or dashes between digits. It is the
+// only kind of number the ready SMS can reach. The order page checks the same
+// pattern before sending.
+const MobilePattern = `^(\+?977[ -]?)?9[78]([ -]?[0-9]){8}$`
 
 type StoreOrder struct {
 	CustomerName     string            `json:"customer_name"`
@@ -27,8 +35,9 @@ type StoreOrder struct {
 
 func (f *StoreOrder) Rules() validation.Rules {
 	return validation.For(f,
-		rule.Field(&f.CustomerName, rule.Required, rule.Max(100)),
-		rule.Field(&f.CustomerPhone, rule.Max(20), rule.Regex(`^[0-9+\- ]*$`)),
+		rule.Field(&f.CustomerName, rule.Required, rule.Max(100)).Label("name"),
+		rule.Field(&f.CustomerPhone, rule.Max(20), rule.Regex(MobilePattern).
+			Message("Enter a 10-digit mobile number that starts with 98 or 97, or leave it empty.")).Label("mobile number"),
 		rule.Field(&f.PaperSize, rule.Required, rule.In(pricing.PaperSizes...)),
 		rule.Field(&f.Mode, rule.Required, rule.In(models.Uniform, models.PerFile)),
 		rule.Field(&f.Note, rule.Max(500)),
@@ -47,11 +56,11 @@ type StoreOrderItem struct {
 
 func (i *StoreOrderItem) Rules() validation.Rules {
 	return validation.For(i,
-		rule.Field(&i.UploadID, rule.Required),
-		rule.Field(&i.Copies, rule.Required, rule.Between[int64](1, 500)),
-		rule.Field(&i.ColorMode, rule.Required, rule.In(pricing.ColorModes...)),
-		rule.Field(&i.Sides, rule.Required, rule.In(pricing.AllSides...)),
-		rule.Field(&i.Binding, rule.Required, rule.In(pricing.Bindings...)),
+		rule.Field(&i.UploadID, rule.Required).Label("file"),
+		rule.Field(&i.Copies, rule.Required, rule.Between[int64](1, 500)).Label("copies"),
+		rule.Field(&i.ColorMode, rule.Required, rule.In(pricing.ColorModes...)).Label("colour"),
+		rule.Field(&i.Sides, rule.Required, rule.In(pricing.AllSides...)).Label("sides"),
+		rule.Field(&i.Binding, rule.Required, rule.In(pricing.Bindings...)).Label("binding"),
 	)
 }
 
@@ -71,6 +80,7 @@ func Create(r *web.Request) *web.Response {
 		"shop":                     shop,
 		"prices":                   PriceList(rates),
 		"photos_per_collage_sheet": pricing.PhotosPerCollageSheet,
+		"max_upload_kb":            uploads.MaxKilobytes,
 	})
 }
 
@@ -98,6 +108,9 @@ func Store(r *web.Request) *web.Response {
 	if errors.Is(err, pricing.ErrNoRate) {
 		return web.Invalid("items", "This shop doesn't offer one of the paper, colour, sides or binding options you picked. Please choose another.")
 	}
+	if errors.Is(err, pricing.ErrTooLarge) {
+		return web.Invalid("items", "This order is too large to price. Please lower the number of copies.")
+	}
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -108,12 +121,37 @@ func Store(r *web.Request) *web.Response {
 // Show is the customer's receipt and status page. Its address carries the
 // order's random ID, so only the person who placed the order has the link.
 func Show(r *web.Request) *web.Response {
-	order, err := model.Query[models.Order]().With("shop", "items.upload").FromRoute(r, "order")
+	order, err := model.Query[models.Order]().With("shop", "items.upload", "service_lines").FromRoute(r, "order")
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	return inertia.Render("Orders/Show", inertia.Props{"order": order})
+	ahead, err := ordersAhead(r, order)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return inertia.Render("Orders/Show", inertia.Props{"order": order, "queue_ahead": ahead})
+}
+
+// ordersAhead counts the shop's orders placed before this one that are still
+// waiting or printing. It is nil once this order is ready or finished, because
+// the queue no longer matters to the customer then.
+func ordersAhead(r *web.Request, order models.Order) (*int, error) {
+	if order.Status != models.Pending && order.Status != models.Printing {
+		return nil, nil
+	}
+
+	count, err := db.Table("orders").
+		WhereEq("shop_id", order.ShopID).
+		WhereIn("status", []models.OrderStatus{models.Pending, models.Printing}).
+		WhereLt("created_at", order.CreatedAt).
+		Count(r)
+	if err != nil {
+		return nil, err
+	}
+
+	return &count, nil
 }
 
 func toRequest(form StoreOrder) actions.OrderRequest {

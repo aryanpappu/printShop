@@ -1,6 +1,7 @@
 package shoporders
 
 import (
+	"context"
 	"log/slog"
 
 	"go.laravel.com/db"
@@ -28,6 +29,10 @@ func (f *UpdateOrder) Rules() validation.Rules {
 }
 
 // Update moves an order along the queue or marks it paid at the counter.
+//
+// The order is locked while the change is checked and saved, so two staff
+// tapping at the same moment can't both move it (such as Ready→Collected
+// and Ready→Cancelled), and the Ready text is sent once.
 func Update(r *web.Request) *web.Response {
 	order, err := Find(r)
 	if err != nil {
@@ -39,19 +44,34 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	values := db.Values{}
-	if form.Status.Present {
-		if !order.Status.CanMoveTo(form.Status.Value) {
-			return web.Invalid("status", "This order can't move from "+string(order.Status)+" to "+string(form.Status.Value)+".")
+	var previous models.OrderStatus
+	err = db.Transaction(r, func(ctx context.Context) error {
+		locked, err := model.Query[models.Order]().WhereEq("id", order.ID).LockForUpdate().First(ctx)
+		if err != nil {
+			return err
 		}
-		values["status"] = form.Status.Value
-	}
-	if form.PaymentStatus.Present {
-		values["payment_status"] = form.PaymentStatus.Value
-	}
+		order = locked
+		previous = order.Status
 
-	previous := order.Status
-	if err := model.Update(r, &order, values); err != nil {
+		values := db.Values{}
+		if form.Status.Present {
+			if !order.Status.CanMoveTo(form.Status.Value) {
+				return invalid("status", "This order can't move from "+string(order.Status)+" to "+string(form.Status.Value)+". Someone may have just changed it; reload to see where it is now.")
+			}
+			values["status"] = form.Status.Value
+		}
+		if form.PaymentStatus.Present {
+			// Revenue leaves cancelled orders out, so their payment is
+			// settled as it stood when they were cancelled.
+			if order.Status == models.Cancelled || (form.Status.Present && form.Status.Value == models.Cancelled) {
+				return invalid("payment_status", "A cancelled order's payment can't be changed.")
+			}
+			values["payment_status"] = form.PaymentStatus.Value
+		}
+
+		return model.Update(ctx, &order, values)
+	})
+	if err != nil {
 		return web.Fail(err)
 	}
 
@@ -62,6 +82,10 @@ func Update(r *web.Request) *web.Response {
 	inertia.Flash(r, "toast", "Order "+order.Code+" updated.")
 
 	return web.Back()
+}
+
+func invalid(field, message string) error {
+	return &web.InputError{Fields: validation.Errors{{Field: field, Messages: []string{message}}}}
 }
 
 // Find loads an order from the route, but only from the signed-in user's own

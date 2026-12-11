@@ -70,7 +70,8 @@ COPY --chown=chhapo:chhapo storage /app/storage
 COPY docker/entrypoint.sh /usr/local/bin/chhapo-entrypoint
 RUN chmod 0755 /usr/local/bin/chhapo-entrypoint \
     && mkdir -p /app/storage/app/private /app/storage/app/public \
-       /app/storage/framework/sessions /app/storage/logs \
+       /app/storage/framework/sessions /app/storage/framework/heartbeats \
+       /app/storage/framework/tmp /app/storage/logs \
     && chown -R chhapo:chhapo /app/storage
 
 ENV APP_ENV=production \

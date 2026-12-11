@@ -20,6 +20,7 @@ import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { QRCodeSVG } from 'qrcode.react';
+import { useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 
 import StaffLayout from '@/layouts/StaffLayout';
@@ -29,6 +30,8 @@ import type { BindingPrice, ColorMode, PagePrice, PaperSize, Prices, Shop, Sides
 interface Props {
     shop: Shop;
     prices: Prices;
+    // The public order page, built on the server from APP_URL.
+    order_url?: string;
 }
 
 const sizes: PaperSize[] = ['A4', 'A3', 'LEGAL'];
@@ -42,9 +45,24 @@ const bindings: BindingPrice['binding'][] = ['STAPLE', 'SPIRAL', 'HARD'];
 
 // Prices are stored in paisa and edited in rupees.
 const toRupees = (paisa: number) => String(paisa / 100);
-const toPaisa = (rupees: string) => Math.max(0, Math.round((Number(rupees) || 0) * 100));
+const maxRupees = 10_000;
+// Whole rupees with up to two decimals (paisa), such as 2, 2.5 or 2.50.
+const rupeePattern = /^\d+(\.\d{1,2})?$/;
+const toPaisa = (rupees: string) => Math.round(Number(rupees.trim()) * 100);
 
-export default function Settings({ shop, prices }: Props) {
+// priceError explains why a typed price can't be saved, or returns null.
+// A typo must never quietly become Rs 0 and make that option free.
+function priceError(value: string, label: string): string | null {
+    const typed = value.trim();
+    if (typed === '') return null;
+    if (!rupeePattern.test(typed)) {
+        return `${label}: enter a price in rupees, such as 2 or 2.50, using a dot for paisa.`;
+    }
+    if (Number(typed) > maxRupees) return `${label}: the price can be at most Rs ${maxRupees.toLocaleString('en-IN')}.`;
+    return null;
+}
+
+export default function Settings({ shop, prices, order_url: serverOrderUrl }: Props) {
     const pageGrid: Record<string, string> = {};
     for (const size of sizes) {
         for (const combo of combos) {
@@ -70,14 +88,48 @@ export default function Settings({ shop, prices }: Props) {
         bindingGrid,
     });
 
+    const [priceErrors, setPriceErrors] = useState<Record<string, string>>({});
+
+    const checkPrices = () => {
+        const found: Record<string, string> = {};
+        for (const size of sizes) {
+            for (const c of combos) {
+                const key = `${size}.${c.color_mode}.${c.sides}`;
+                const label = `${paperLabels[size]} ${colorLabels[c.color_mode].toLowerCase()} ${sidesLabels[c.sides].toLowerCase()}`;
+                const problem = priceError(form.data.pageGrid[key], label);
+                if (problem) found[`page.${key}`] = problem;
+            }
+        }
+        for (const b of bindings) {
+            const problem = priceError(form.data.bindingGrid[b], bindingLabels[b]);
+            if (problem) found[`binding.${b}`] = problem;
+        }
+        const fee = priceError(form.data.collage_sheet_fee, 'Photo sheet fee');
+        if (fee) found.collage = fee;
+        return found;
+    };
+
+    const clearPriceError = (key: string) =>
+        setPriceErrors((errors) => {
+            if (!(key in errors)) return errors;
+            const { [key]: _, ...rest } = errors;
+            return rest;
+        });
+
     const submit = (event: FormEvent) => {
         event.preventDefault();
+        const problems = checkPrices();
+        setPriceErrors(problems);
+        if (Object.keys(problems).length > 0) {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            return;
+        }
         form.transform((data) => ({
             name: data.name,
             address: data.address,
             phone: data.phone,
             accepting_orders: data.accepting_orders,
-            collage_sheet_fee: toPaisa(data.collage_sheet_fee),
+            collage_sheet_fee: data.collage_sheet_fee.trim() === '' ? 0 : toPaisa(data.collage_sheet_fee),
             // A blank price means the shop doesn't offer that option.
             pages: Object.entries(data.pageGrid)
                 .filter(([, value]) => value.trim() !== '')
@@ -95,8 +147,8 @@ export default function Settings({ shop, prices }: Props) {
         form.put('/staff/settings', { preserveScroll: true });
     };
 
-    const orderUrl = `${window.location.origin}/s/${shop.slug}`;
-    const errorList = Object.values(form.errors);
+    const orderUrl = serverOrderUrl ?? `${window.location.origin}/s/${shop.slug}`;
+    const errorList = [...Object.values(priceErrors), ...Object.values(form.errors)];
 
     return (
         <StaffLayout shopName={shop.name}>
@@ -209,12 +261,14 @@ export default function Settings({ shop, prices }: Props) {
                                                         <MoneyInput
                                                             label={`${paperLabels[size]} ${colorLabels[c.color_mode]} ${sidesLabels[c.sides]}`}
                                                             value={form.data.pageGrid[key]}
-                                                            onChange={(v) =>
+                                                            error={Boolean(priceErrors[`page.${key}`])}
+                                                            onChange={(v) => {
+                                                                clearPriceError(`page.${key}`);
                                                                 form.setData('pageGrid', {
                                                                     ...form.data.pageGrid,
                                                                     [key]: v,
-                                                                })
-                                                            }
+                                                                });
+                                                            }}
                                                         />
                                                     </TableCell>
                                                 );
@@ -246,14 +300,22 @@ export default function Settings({ shop, prices }: Props) {
                                     label={bindingLabels[b]}
                                     showLabel
                                     value={form.data.bindingGrid[b]}
-                                    onChange={(v) => form.setData('bindingGrid', { ...form.data.bindingGrid, [b]: v })}
+                                    error={Boolean(priceErrors[`binding.${b}`])}
+                                    onChange={(v) => {
+                                        clearPriceError(`binding.${b}`);
+                                        form.setData('bindingGrid', { ...form.data.bindingGrid, [b]: v });
+                                    }}
                                 />
                             ))}
                             <MoneyInput
                                 label="Photo sheet fee"
                                 showLabel
                                 value={form.data.collage_sheet_fee}
-                                onChange={(v) => form.setData('collage_sheet_fee', v)}
+                                error={Boolean(priceErrors.collage)}
+                                onChange={(v) => {
+                                    clearPriceError('collage');
+                                    form.setData('collage_sheet_fee', v);
+                                }}
                             />
                         </Box>
                         <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1.5 }}>
@@ -356,18 +418,22 @@ function MoneyInput({
     label,
     value,
     onChange,
+    error = false,
     showLabel = false,
 }: {
     label: string;
     value: string;
     onChange: (value: string) => void;
+    error?: boolean;
     showLabel?: boolean;
 }) {
+    // A text box, not type="number": browsers blank out what they can't parse
+    // (such as "1,50"), which would quietly drop the price.
     return (
         <TextField
-            type="number"
             label={showLabel ? label : undefined}
             value={value}
+            error={error}
             onChange={(e) => onChange(e.target.value)}
             placeholder="—"
             sx={showLabel ? undefined : { minWidth: 112 }}
@@ -375,9 +441,9 @@ function MoneyInput({
                 input: { startAdornment: <InputAdornment position="start">Rs</InputAdornment> },
                 htmlInput: {
                     'aria-label': showLabel ? undefined : label,
-                    min: 0,
-                    step: '0.5',
+                    'aria-invalid': error || undefined,
                     inputMode: 'decimal',
+                    autoComplete: 'off',
                 },
                 inputLabel: showLabel ? { shrink: true } : undefined,
             }}

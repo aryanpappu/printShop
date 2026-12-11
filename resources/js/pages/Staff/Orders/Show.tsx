@@ -2,11 +2,13 @@ import { Head, router, usePage } from '@inertiajs/react';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import DownloadIcon from '@mui/icons-material/Download';
+import FolderZipIcon from '@mui/icons-material/FolderZip';
 import InsertDriveFileIcon from '@mui/icons-material/InsertDriveFile';
 import LocalPrintshopIcon from '@mui/icons-material/LocalPrintshop';
 import PhoneIcon from '@mui/icons-material/Phone';
 import PhotoLibraryIcon from '@mui/icons-material/PhotoLibrary';
 import StickyNote2Icon from '@mui/icons-material/StickyNote2';
+import StorefrontIcon from '@mui/icons-material/Storefront';
 import TaskAltIcon from '@mui/icons-material/TaskAlt';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -27,6 +29,8 @@ import Typography from '@mui/material/Typography';
 import { useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 
+import ContactCustomer from '@/components/ContactCustomer';
+import ServiceLines from '@/components/ServiceLines';
 import StatusPill from '@/components/StatusPill';
 import StaffLayout from '@/layouts/StaffLayout';
 import { shopDateTime } from '@/lib/dates';
@@ -58,6 +62,8 @@ export default function OrderShow({ shop, order }: Props) {
     const paid = order.payment_status === 'PAID';
     const documents = (order.items ?? []).filter((i) => i.kind === 'document');
     const photos = (order.items ?? []).filter((i) => i.kind === 'collage_photo');
+    const services = order.service_lines ?? [];
+    const fileCount = documents.length + photos.length;
 
     return (
         <StaffLayout shopName={shop.name}>
@@ -113,10 +119,16 @@ export default function OrderShow({ shop, order }: Props) {
                                     {order.code}
                                 </Typography>
                                 <Typography variant="body2" color="text.secondary">
-                                    Placed {shopDateTime(order.created_at)}
+                                    {order.source === 'counter' ? 'Taken at the counter' : 'Placed'}{' '}
+                                    {shopDateTime(order.created_at)}
                                 </Typography>
                             </Box>
-                            <StatusPill status={order.status} />
+                            <Stack spacing={0.75} sx={{ alignItems: 'flex-end' }}>
+                                <StatusPill status={order.status} />
+                                {order.source === 'counter' && (
+                                    <Chip size="small" icon={<StorefrontIcon />} label="Counter" variant="outlined" />
+                                )}
+                            </Stack>
                         </Stack>
 
                         <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
@@ -133,6 +145,11 @@ export default function OrderShow({ shop, order }: Props) {
                                 {order.customer_phone}
                             </MuiLink>
                         )}
+                        {order.customer_phone && (
+                            <Box sx={{ mt: 1.5 }}>
+                                <ContactCustomer order={order} shopName={shop.name} size="medium" />
+                            </Box>
+                        )}
 
                         {order.note && (
                             <Alert severity="warning" icon={<StickyNote2Icon fontSize="small" />} sx={{ mt: 2 }}>
@@ -140,14 +157,34 @@ export default function OrderShow({ shop, order }: Props) {
                             </Alert>
                         )}
 
-                        <Divider sx={{ my: 2 }} />
+                        {services.length > 0 && (
+                            <>
+                                <Divider sx={{ my: 2 }} />
+                                <Typography variant="h6" component="h2" sx={{ mb: 1.5 }}>
+                                    Services
+                                </Typography>
+                                <ServiceLines lines={services} />
+                            </>
+                        )}
 
-                        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1.5 }}>
-                            <Typography variant="h6" component="h2">
-                                Files
-                            </Typography>
-                            <Chip size="small" label={paperLabels[order.paper_size]} sx={{ fontWeight: 700 }} />
-                        </Stack>
+                        {fileCount > 0 && <Divider sx={{ my: 2 }} />}
+
+                        {fileCount > 0 && (
+                            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1.5, flexWrap: 'wrap' }}>
+                                <Typography variant="h6" component="h2">
+                                    Files
+                                </Typography>
+                                <Chip size="small" label={paperLabels[order.paper_size]} sx={{ fontWeight: 700 }} />
+                                <Button
+                                    size="small"
+                                    startIcon={<FolderZipIcon />}
+                                    href={`/staff/orders/${order.id}/files.zip`}
+                                    sx={{ ml: 'auto' }}
+                                >
+                                    Download all
+                                </Button>
+                            </Stack>
+                        )}
 
                         <Stack spacing={1}>
                             {documents.map((item) => (
@@ -279,6 +316,7 @@ export default function OrderShow({ shop, order }: Props) {
                                     {next && (
                                         <Button
                                             variant="contained"
+                                            size="large"
                                             fullWidth
                                             startIcon={next.icon}
                                             onClick={() => update({ status: next.status })}

@@ -50,6 +50,7 @@ You need Docker with the Compose plugin. Nothing else has to be installed on the
 git clone https://github.com/aryanpappu/printShop.git chhapo
 cd chhapo
 cp .env.example .env
+# edit .env: set POSTGRES_PASSWORD (letters and digits) - compose refuses to start without it
 docker compose build
 ```
 
@@ -75,7 +76,7 @@ Then open:
 | URL | What it is |
 | --- | --- |
 | http://localhost:8080 | Home page |
-| http://localhost:8080/s/demo | The demo shop's customer order page (what its QR code opens) |
+| http://localhost:8080/s/demo | The demo shop's customer order page (with `DEMO_MODE=true`) |
 | http://localhost:8080/login | Staff sign-in |
 | http://localhost:8080/up | Health check (the process is up) |
 | http://localhost:8080/ready | Readiness check (the database answers too; `503` if not) |
@@ -85,23 +86,36 @@ The stack has five services (plus a one-off `backup` service, see [Operations](#
 | Service | What it does |
 | --- | --- |
 | `db` | PostgreSQL 16, data kept in the `pgdata` volume |
-| `app` | The Chhapo binary. On start it runs `migrate --force` and the idempotent `db:seed --force`, then serves HTTP on port 8000 |
+| `app` | The Chhapo binary. On start it runs `migrate --force` (and `db:seed --force` when `RUN_SEEDERS=true` or `DEMO_MODE=true`), then serves HTTP on port 8000 |
 | `queue` | `queue:work`, the background job worker |
 | `scheduler` | `schedule:work`, which runs scheduled tasks such as the hourly `uploads:prune` |
-| `web` | nginx on host port 8080 (`HTTP_PORT`), proxying to `app:8000`, with a 30 MB upload limit |
+| `web` | nginx on host port 8080 (`HTTP_PORT`), proxying to `app:8000`, with a 30 MB upload limit and its own rate limits on uploads and sign-ins |
 
 Uploaded files live on the `storage` volume (`/app/storage`), shared by `app`, `queue` and `scheduler`. Stop the stack with `docker compose down`; add `-v` only if you also want to delete the database and the uploads.
 
-### Demo login
+### The first admin
 
-The seeder creates a demo shop (slug `demo`) and its owner:
+A new stack has no accounts. Create the platform admin (who signs in at `/login`, manages every shop at `/admin` and opens shops with their first owner) with:
 
-- Email: `owner@chhapo.test`
-- Password: `password`
+```shell
+docker compose run --rm app admin:create you@example.com --name "Your Name"
+```
 
-Set `SEED_OWNER_EMAIL` and `SEED_OWNER_PASSWORD` in `.env` before the first start to choose your own. The seeder never changes a user or shop that already exists.
+It asks for the password (at least 8 characters) without echoing it. `--promote` makes an existing account an admin instead, without changing its password. Without Docker: `go run . admin:create you@example.com`.
 
-To get a platform admin (who logs in to `/admin`), also set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` (at least 8 characters) and run the seeder again. It creates that account without a shop, or makes an existing account with that email an admin without changing its password. With either variable empty, no admin is created.
+The seeder can create an admin too, from `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD`, but only when no account has that email yet; if one does, seeding fails instead of changing it. In production it refuses an empty, short or default password.
+
+### Demo mode
+
+`DEMO_MODE=true` turns the stack into a public demo:
+
+- the seeder (run on start in demo mode) creates the demo shop (slug `demo`, order page `/s/demo`) with about ten open orders across New, Printing and Ready and three weeks of history, so the queue and Reports have something to show;
+- it creates two demo logins, `owner@chhapo.test` (owner) and `staff@chhapo.test` (counter staff), with the password `password` unless `SEED_OWNER_PASSWORD` is set (`SEED_OWNER_EMAIL` and `DEMO_STAFF_EMAIL` change the emails);
+- the login page lists those logins with one-tap sign-in buttons, and their email and password can't be changed;
+- the home page lists the shops;
+- `demo:reset` puts the demo shop, its orders and both logins back every night at 02:00 Nepal time (the `scheduler` service runs it). Run it by hand with `docker compose run --rm app demo:reset`.
+
+Never turn demo mode on for a real shop. Outside demo mode, production (`APP_ENV=production`) seeds no demo data, and local development seeds the same demo shop and logins for convenience.
 
 ### Using it from phones on the shop Wi-Fi
 
@@ -116,29 +130,42 @@ DOCKER_APP_URL=http://192.168.1.10:8080
 docker compose up -d
 ```
 
-For a public deployment, put HTTPS in front of nginx (a load balancer, Caddy or Cloudflare) and set `DOCKER_APP_URL=https://your-domain`. The app trusts `X-Forwarded-*` headers from private networks (see `bootstrap/app.go`).
+The QR code on `/staff/settings` always points at `APP_URL` (`DOCKER_APP_URL` in Docker), whatever address staff opened the page from, so a poster printed from `localhost` still works on customers' phones.
+
+### HTTPS and proxies
+
+For a public deployment, put HTTPS in front of nginx (Caddy, a load balancer, or a Cloudflare tunnel) and set `DOCKER_APP_URL=https://your-domain`.
+
+- The proxy in front must send `X-Forwarded-Proto: https`. nginx passes that on (only `http` or `https`; anything else becomes nginx's own scheme), and the app then marks the session and XSRF cookies `Secure` and builds `https://` redirects. If your proxy can't send it, set `SESSION_SECURE_COOKIE=true` to force `Secure` cookies.
+- nginx replaces `X-Forwarded-For` with the address that connected to it, and sets `X-Forwarded-Host` itself and removes `Forwarded`, so visitors can't forge their address to dodge rate limits. If a proxy sits in front of nginx, uncomment `set_real_ip_from` at the top of `docker/nginx.conf` with that proxy's address, or every visitor shares one rate limit.
+- The app accepts forwarded headers only from the addresses in `TRUSTED_PROXIES` (comma-separated IPs or CIDR ranges). The default is loopback only (`127.0.0.0/8,::1/128`), which suits a tunnel or proxy on the same machine as a bare binary. The Docker stack adds the network nginx and the app share (`EDGE_SUBNET`, default `172.31.253.0/28`; change it if it clashes with a network on your host).
 
 ### Useful commands
 
 ```shell
 docker compose logs -f app queue                 # follow the logs
 docker compose exec app chhapo-entrypoint migrate:status
+docker compose run --rm app admin:create you@example.com
 docker compose run --rm app db:seed --force      # re-run the seeder
 docker compose run --rm app route:list
 docker compose build && docker compose up -d     # deploy a new version
 ```
 
-The image's entrypoint (`docker/entrypoint.sh`) accepts `serve` (default), `queue`, `scheduler`, `healthcheck`, or any command of the binary.
+The image's entrypoint (`docker/entrypoint.sh`) accepts `serve` (default), `queue`, `scheduler`, `healthcheck` (or `healthcheck queue` / `healthcheck scheduler`, see below), or any command of the binary.
 
 ## Operations
 
 ### What runs where
 
-Every service restarts on failure (`restart: unless-stopped`), has a health check where it serves HTTP (`app`, `web`, `db`), a memory cap (`APP_MEMORY_LIMIT`, `QUEUE_MEMORY_LIMIT`, `SCHEDULER_MEMORY_LIMIT`, `WEB_MEMORY_LIMIT`, `DB_MEMORY_LIMIT`), and Docker keeps its logs in rotated files (5 × 10 MB per container). Point a load balancer or uptime monitor at `/up` (process alive) or `/ready` (database reachable).
+Every service restarts on failure (`restart: unless-stopped`), has a health check, a memory cap (`APP_MEMORY_LIMIT`, `QUEUE_MEMORY_LIMIT`, `SCHEDULER_MEMORY_LIMIT`, `WEB_MEMORY_LIMIT`, `DB_MEMORY_LIMIT`, with matching Go heap targets `APP_GOMEMLIMIT`, `QUEUE_GOMEMLIMIT`, `SCHEDULER_GOMEMLIMIT`), and Docker keeps its logs in rotated files (5 × 10 MB per container). Point a load balancer or uptime monitor at `/up` (process alive) or `/ready` (database reachable).
+
+- `app` and `web` are checked over HTTP (`/up`).
+- `scheduler` writes a heartbeat file every minute and queues a small heartbeat job, which `queue` runs and which writes the queue's own heartbeat (in `storage/framework/heartbeats/`). Each container's check fails when its heartbeat is more than 5 minutes old (`HEARTBEAT_MAX_AGE`), so `docker compose ps` shows a stuck worker or scheduler as `unhealthy`. When both are unhealthy, look at the scheduler first.
+- The Go containers run as an unprivileged user with a read-only filesystem, no Linux capabilities and `no-new-privileges`; they write only to the `storage` volume (large uploads are spooled to `storage/framework/tmp`) and a 16 MB `/tmp`. nginx runs read-only too, with only the capabilities it needs to bind port 80 and drop to its own user. Base images are pinned by tag, not digest, so `docker compose build --pull` picks up security fixes.
 
 ### Logs
 
-The app logs JSON lines to stderr in Docker (`LOG_FORMAT=json`); nginx writes one JSON access-log line per request with the same `request_id` the app returns in `X-Request-Id`. Order events are logged as `Order placed.`, `Order status changed.` and `Order payment_status changed.` with the order ID, code and shop ID, never the customer's name or phone. Laravel's own per-request lines are at debug level in production; set `LOG_LEVEL=info,web=debug` to see them.
+The app logs JSON lines to stderr in Docker (`LOG_FORMAT=json`); nginx writes one JSON access-log line per request with the same `request_id` the app returns in `X-Request-Id`. Order events are logged as `Order placed.`, `Order status changed.` and `Order payment_status changed.` with the order ID, code and shop ID, never the customer's name or phone. nginx logs the path without its query string (staff searches carry names and phones) and logs order links as `/orders/:id`, since they work like passwords. Laravel's own per-request lines are at debug level in production; set `LOG_LEVEL=info,web=debug` to see them.
 
 ```shell
 docker compose logs -f app queue scheduler web
@@ -156,12 +183,29 @@ Customers' files are deleted on a schedule (`uploads:prune`, hourly, run by the 
 
 Run it by hand with `docker compose exec app ./app uploads:prune`, and list the schedule with `docker compose exec app ./app schedule:list`.
 
+### Tracing
+
+The app can send traces over OpenTelemetry (OTLP) to any backend: Sentry, Grafana Cloud, Honeycomb, or your own collector. It's off by default (`OTEL_SDK_DISABLED=true`). To turn it on, set in `.env` and restart `app` and `queue`:
+
+| Variable | Example |
+| --- | --- |
+| `OTEL_SDK_DISABLED` | `false` |
+| `OTEL_SERVICE_NAME` | `chhapo` (the default) |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | the backend's OTLP/HTTP address, e.g. `https://otlp.example.com` (or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` for traces only) |
+| `OTEL_EXPORTER_OTLP_HEADERS` | the backend's auth header, e.g. `authorization=Bearer <token>` |
+| `OTEL_TRACES_SAMPLER_ARG` | share of requests traced, `0.1` (10%) by default |
+
+For Sentry, open the project's **Settings > Client Keys (DSN)**, copy the OTLP traces endpoint into `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` and set `OTEL_EXPORTER_OTLP_TRACES_HEADERS` to `x-sentry-auth=sentry sentry_key=<public key>` (`.env.example` has the template). The Docker stack passes all of these through `x-app-env`; add any other `OTEL_*` variable there too. Traces carry route names and timings, not form fields.
+
 ### Security
 
 - Pages send a `Content-Security-Policy` with a fresh script nonce per request (Vite's tags carry it; styles allow inline for MUI/Emotion), `Referrer-Policy`, `Permissions-Policy`, `X-Frame-Options: SAMEORIGIN` and `X-Content-Type-Options: nosniff`. `Strict-Transport-Security` is added only when `APP_URL` starts with `https://`. The code is in `support/security`.
-- Placing orders is limited per IP address to 10 a minute and 60 an hour; uploads to 60 a minute; staff logins to 5 failed tries a minute.
-- Uploads are checked by their bytes, not their names: PDFs must parse, and photos must decode as the JPEG, PNG or WebP they claim to be (and stay under 100 megapixels).
-- The session cookie gets the `Secure` flag automatically when the request arrived over HTTPS (directly or via `X-Forwarded-Proto` from the proxy). Set `SESSION_SECURE_COOKIE=true` to force it.
+- Placing orders is limited per IP address to 10 a minute and 60 an hour. Uploads are limited to 40 a minute per address, must come from the app's own pages (cross-site uploads get `403`), and count against daily quotas: `UPLOAD_IP_DAILY_MB` (500) per address and `UPLOAD_SHOP_DAILY_MB` (5000) per shop. Uploads are refused with `503` while the disk has less than `UPLOAD_MIN_FREE_MB` (1024) free. Sign-ins are limited to 5 tries a minute per email and address, and 20 a minute and 100 an hour per address. nginx adds its own per-address limits on uploads and sign-ins before a body reaches the app.
+- Uploads are checked by their bytes, not their names: PDFs must parse, and photos must decode as the JPEG, PNG or WebP they claim to be (and stay under 100 megapixels). PDFs with more than 100,000 objects are refused before they are parsed, and at most two PDFs are parsed at a time (others wait up to 30 seconds, then get "busy, try again"). The Go heap is capped with `GOMEMLIMIT` in Docker.
+- `/api` answers cross-origin requests only from `APP_URL`'s own origin.
+- The session cookie gets the `Secure` flag automatically when the request arrived over HTTPS (directly or via `X-Forwarded-Proto` from a trusted proxy, see [HTTPS and proxies](#https-and-proxies)). Set `SESSION_SECURE_COOKIE=true` to force it.
+- The font is bundled with the app, so pages load nothing from third parties.
+- Texts go only to Nepali (`+977`) numbers unless `SMS_ALLOW_INTERNATIONAL=true`, and each order is texted at most once when it becomes ready.
 - Builds in `/build/` are served with `Cache-Control: public, max-age=31536000, immutable`, and nginx gzips text responses.
 
 ### Backups
@@ -173,11 +217,13 @@ docker compose run --rm backup          # writes backups/chhapo-<UTC time>.dump
 docker compose run --rm backup list
 ```
 
-Schedule it with cron on the host, and copy `./backups` somewhere off the machine:
+Schedule it with cron on the host (`crontab -e` as a user who can run `docker`), keep 14 days (`BACKUP_KEEP_DAYS=14`, the default), and copy `./backups` somewhere off the machine. Cron runs in the host's time zone; this runs at 02:15:
 
 ```cron
 15 2 * * * cd /srv/chhapo && docker compose run --rm backup >> backups/backup.log 2>&1
 ```
+
+Check it the next morning with `docker compose run --rm backup list` and `tail backups/backup.log`.
 
 Uploaded files are short-lived by design (see File retention), so the database is what matters. To keep the files too: `docker compose run --rm --no-deps --user root -v "$PWD/backups:/backups" --entrypoint tar app czf /backups/storage-$(date +%F).tgz -C /app storage/app`.
 
@@ -208,7 +254,7 @@ go run . key:generate          # writes APP_KEY into .env
 createdb chhapo                # or create it in your Postgres tool; see DATABASE_URL in .env
 npm install
 go run . migrate
-go run . db:seed
+go run . db:seed               # demo shop and logins (owner@chhapo.test / staff@chhapo.test, password "password")
 npm run dev
 ```
 
@@ -220,7 +266,25 @@ To try the order page from your phone during development, run the server on your
 
 When staff mark an order **Ready**, Chhapo texts the customer "Chhapo: your order ABCDE at <shop> is ready to collect." if they left a phone number. A 10-digit Nepali mobile number such as `9800000000` is sent to `+9779800000000`; numbers that can't take a text are skipped. The text goes out from the queue worker (`queue:work`), so the counter never waits for it, and a failed send is logged and retried without undoing the status change.
 
-By default `SMS_SENDER=log`, which only writes the message to the log. To send real texts through [Telnyx](https://telnyx.com), set these in `.env` and restart the app and the queue worker:
+Texts go only to Nepali numbers (`+977`); other numbers are skipped with a warning in the log unless `SMS_ALLOW_INTERNATIONAL=true`. An order is texted once: moving it back from Ready and then to Ready again doesn't text the customer a second time.
+
+By default `SMS_SENDER=log`, which only writes the message to the log.
+
+### Sparrow SMS (Nepal)
+
+To send real texts through [Sparrow SMS](https://sparrowsms.com), set these in `.env` and restart the app and the queue worker:
+
+| Variable | What it is |
+| --- | --- |
+| `SMS_SENDER` | `sparrow` |
+| `SPARROW_TOKEN` | The API token from Sparrow's dashboard |
+| `SPARROW_FROM` | The sender identity Sparrow approved for your account |
+
+Chhapo posts each text to Sparrow's HTTP API (`https://api.sparrowsms.com/v2/sms/`, overridable with `SPARROW_URL`) with the 10-digit local number. A text Sparrow rejects (bad token, unknown sender, no credit) is logged and not retried; a network error or a 5xx answer is retried by the queue.
+
+### Telnyx
+
+To send real texts through [Telnyx](https://telnyx.com) instead, set these:
 
 | Variable | What it is |
 | --- | --- |
@@ -229,7 +293,7 @@ By default `SMS_SENDER=log`, which only writes the message to the log. To send r
 | `SMS_FROM` | The number or sender ID messages come from, such as `+15555550100` |
 | `TELNYX_MESSAGING_PROFILE_ID` | Optional. A messaging profile; with it, `SMS_FROM` may be left empty and Telnyx picks a number from the profile |
 
-In the Docker stack these reach the `app` and `queue` containers only through the `x-app-env` block in `docker-compose.yml`, so make sure it passes `SMS_FROM`, `TELNYX_KEY` and `TELNYX_MESSAGING_PROFILE_ID` as it does `SMS_SENDER`. To see message text in local logs, set `LOG_LEVEL=info,sms=debug`. Check that your Telnyx number can deliver to Nepali carriers before relying on it.
+In the Docker stack these reach the `app` and `queue` containers only through the `x-app-env` block in `docker-compose.yml`, which passes `SMS_SENDER`, `SMS_FROM`, `TELNYX_*`, `SPARROW_*` and `SMS_ALLOW_INTERNATIONAL`. To see message text in local logs, set `LOG_LEVEL=info,sms=debug`. Check that your Telnyx number can deliver to Nepali carriers before relying on it.
 
 ## Tests and checks
 
@@ -245,31 +309,40 @@ Feature tests use PostgreSQL: each test package borrows a numbered copy of the d
 ## Project layout
 
 ```text
-bootstrap/app.go        application options: routes, middleware, migrations, seeders, jobs
-routes/                 web.go (pages), api.go (uploads), ops.go (/ready), channels.go
-handlers/               one package per resource
+bootstrap/app.go        application options: routes, middleware, trusted proxies, migrations, seeders, jobs
+routes/                 web.go (pages), api.go (uploads), ops.go (/ready), accounts.go, counter.go, reporting.go
+handlers/               one package per resource (`go run . route:list` lists every route)
+  home/                 home page (and the shop list in demo mode)
   orders/               customer order page, placing an order, order status
   uploads/              POST /api/shops/{shop}/uploads
   queue/                staff queue
+  counterorders/        walk-in orders taken at the counter
+  services/             the shop's service catalogue
   shoporders/           staff order history, order detail, status and payment updates
+  orderfiles/, orderzip/  staff file downloads (one file, or all as a ZIP)
   reports/              owner reports and CSV export
-  orderfiles/           staff file downloads
   settings/             owner price list and QR code
-  sessions/             sign-in and sign-out
+  team/                 owner manages staff and co-owners
+  memberpasswords/      owner sets a new password for a team member
+  account/, passwords/  everyone's own name, email and password
+  adminshops/           platform admin: every shop, opening shops
+  sessions/             sign-in (with demo logins in demo mode) and sign-out
 actions/                shop and order domain actions (opening a shop, placing an order, reports)
-events/, listeners/     order status events and the "ready" text listener
-notifications/          customer notifications (SMS)
-models/                 Shop, User, Order, OrderItem, Upload, price models
-support/pricing/        price calculation in paisa
+events/, listeners/     order status events, the order log and the "ready" text listener
+notifications/          customer notifications (SMS: log, Telnyx, Sparrow)
+models/                 Shop, User, Order, OrderItem, Upload, price models, abilities
+support/pricing/        price calculation in paisa, with overflow checks
 support/pages/          PDF and photo page counting, upload content checks
-support/security/       security headers (CSP nonce) and the order rate limit
-commands/               console commands and the schedule (uploads:prune retention job)
+support/security/       security headers (CSP nonce), trusted proxies, the order rate limit
+support/heartbeat/      queue and scheduler heartbeats for the Docker health checks
+commands/               console commands (admin:create, demo:reset, uploads:prune) and the schedule
 database/migrations/    schema
-database/seeders/       demo shop and owner
+database/seeders/       demo shop, demo orders and logins, optional admin
 resources/js/           Inertia React pages, layouts and components
 resources/views/        root HTML template (embedded in the binary)
 tests/                  Go feature tests
 docker/                 nginx config, container entrypoint, Postgres backup script
+deploy/deploy.sh        build here and deploy to a server over SSH
 docs/PLAN.md            product and technical plan, roadmap
 ```
 
@@ -284,13 +357,26 @@ Copy `app`, `public/` and `storage/` to the server, keep them side by side, and 
 
 ```shell
 ./app migrate --force
-./app db:seed --force
+./app admin:create you@example.com
 ./app                 # serve (SERVER_HOST=0.0.0.0 SERVER_PORT=8000)
 ./app queue:work      # in a second process
 ./app schedule:work   # in a third (or cron: * * * * * ./app schedule:run)
 ```
 
-Set at least `APP_ENV=production`, `APP_DEBUG=false`, `APP_KEY`, `APP_URL` and `DATABASE_URL`. See the framework's [deployment guide](https://laravel.com/go/docs/deployment).
+Set at least `APP_ENV=production`, `APP_DEBUG=false`, `APP_KEY`, `APP_URL` and `DATABASE_URL`. If a proxy or tunnel on another machine forwards to the app, add its address to `TRUSTED_PROXIES`. See the framework's [deployment guide](https://laravel.com/go/docs/deployment).
+
+### Deploy script
+
+`deploy/deploy.sh` does the above from your machine over SSH: it builds the frontend and a Linux binary (`GOARCH=arm64` by default, `amd64` for most cloud servers), copies them with `rsync`, runs `migrate --force` with the new binary, swaps it in, restarts the systemd units and waits until `/ready` answers. Settings come from the environment or `deploy/.env.deploy` (not committed):
+
+```shell
+DEPLOY_HOST=deploy@203.0.113.10 \
+DEPLOY_PATH=/srv/chhapo \
+DEPLOY_URL=https://print.example.com \
+deploy/deploy.sh
+```
+
+`DEPLOY_SERVICE` (default `chhapo`) and `DEPLOY_WORKERS` (default `chhapo-queue chhapo-scheduler`) name the systemd units; the SSH user needs `sudo` for `systemctl`. `DEPLOY_MODE=compose` instead copies the source to a server that runs `docker-compose.yml`, rebuilds there and restarts the stack. `DEPLOY_DRY_RUN=1` prints the commands without running them. The script's header lists every setting.
 
 ## Roadmap
 

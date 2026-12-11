@@ -2,7 +2,6 @@ package shoporders
 
 import (
 	"cmp"
-	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -107,7 +106,7 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if err := model.Load(r, &order, "items.upload"); err != nil {
+	if err := model.Load(r, &order, "items.upload", "service_lines"); err != nil {
 		return web.Fail(err)
 	}
 	slices.SortFunc(order.Items, func(a, b models.OrderItem) int { return cmp.Compare(a.ID, b.ID) })
@@ -148,10 +147,5 @@ func escapeLike(s string) string {
 }
 
 func staffShop(r *web.Request) (models.Shop, error) {
-	user := models.CurrentUser(r)
-	if user.ShopID == nil {
-		return models.Shop{}, &web.Error{Status: http.StatusForbidden, Message: "Your account isn't linked to a shop yet."}
-	}
-
-	return model.Find[models.Shop](r, *user.ShopID)
+	return models.StaffShop(r, nil)
 }

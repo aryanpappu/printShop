@@ -29,5 +29,5 @@ func Show(r *web.Request) *web.Response {
 		return web.Abortf(http.StatusGone, "This file was deleted after the order was finished, as Chhapo keeps customers' files only for a few days. Ask the customer to send it again.")
 	}
 
-	return web.DiskDownload(storage.Use("local"), item.Upload.Path, item.Upload.OriginalName)
+	return web.DiskDownload(storage.Use("local"), item.Upload.Path, item.Upload.DownloadName())
 }

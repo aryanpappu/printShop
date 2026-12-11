@@ -2,9 +2,7 @@ package settings
 
 import (
 	"context"
-	"net/http"
 
-	"go.laravel.com/auth"
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
@@ -50,9 +48,15 @@ func Edit(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	orderURL, err := orders.PublicURL(r, shop)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	return inertia.Render("Staff/Settings", inertia.Props{
-		"shop":   shop,
-		"prices": orders.PriceList(rates),
+		"shop":      shop,
+		"prices":    orders.PriceList(rates),
+		"order_url": orderURL,
 	})
 }
 
@@ -79,8 +83,8 @@ func Update(r *web.Request) *web.Response {
 		rates.PerPage[pricing.RateKey{Size: page.PaperSize, Color: page.ColorMode, Sides: page.Sides}] = page.PricePerPage
 	}
 	for _, binding := range form.Bindings {
-		if binding.Price < 0 || binding.Binding == pricing.NoBinding || !contains(pricing.Bindings, binding.Binding) {
-			return web.Invalid("bindings", "Binding prices need a known binding and can't be negative.")
+		if binding.Price < 0 || binding.Price > 1_000_000 || binding.Binding == pricing.NoBinding || !contains(pricing.Bindings, binding.Binding) {
+			return web.Invalid("bindings", "Binding prices need a known binding, can't be negative and can't be more than Rs 10,000.")
 		}
 		rates.Binding[binding.Binding] = binding.Price
 	}
@@ -109,21 +113,7 @@ func Update(r *web.Request) *web.Response {
 }
 
 func ownShop(r *web.Request) (models.Shop, error) {
-	user := models.CurrentUser(r)
-	if user.ShopID == nil {
-		return models.Shop{}, &web.Error{Status: http.StatusForbidden, Message: "Your account isn't linked to a shop yet."}
-	}
-
-	shop, err := model.Find[models.Shop](r, *user.ShopID)
-	if err != nil {
-		return models.Shop{}, err
-	}
-
-	if err := auth.Authorize(r, models.ManageShopSettings(&shop)); err != nil {
-		return models.Shop{}, err
-	}
-
-	return shop, nil
+	return models.StaffShop(r, models.ManageShopSettings)
 }
 
 func validPage(page orders.PagePrice) bool {

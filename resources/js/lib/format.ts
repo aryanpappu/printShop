@@ -30,3 +30,17 @@ export function timeAgo(iso: string): string {
     const hours = Math.round(minutes / 60);
     return hours < 24 ? `${hours} h ago` : new Date(iso).toLocaleDateString();
 }
+
+// The same pattern as orders.MobilePattern on the server: a Nepali mobile
+// number (98XXXXXXXX or 97XXXXXXXX), optionally after +977, with spaces or
+// dashes between digits. Only these numbers can get the ready SMS.
+const mobilePattern = /^(\+?977[ -]?)?9[78]([ -]?[0-9]){8}$/;
+
+export function isNepaliMobile(value: string): boolean {
+    return mobilePattern.test(value.trim());
+}
+
+// telHref turns a typed phone number into a tap-to-call link.
+export function telHref(phone: string): string {
+    return `tel:${phone.replace(/[^0-9+]/g, '')}`;
+}

@@ -117,7 +117,7 @@ export default function Shops({ shops }: Props) {
                                                         <Tooltip title="Open the order page">
                                                             <IconButton
                                                                 size="small"
-                                                                href={`${origin}/s/${shop.slug}`}
+                                                                href={shop.order_url ?? `${origin}/s/${shop.slug}`}
                                                                 target="_blank"
                                                                 rel="noopener"
                                                                 aria-label={`Open ${shop.name}'s order page`}

@@ -17,4 +17,6 @@ export interface ShopSummary extends Shop {
     open_orders_count: number;
     members_count: number;
     created_at: string;
+    // The shop's public order page, built on the server from APP_URL.
+    order_url?: string;
 }

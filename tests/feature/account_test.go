@@ -77,7 +77,7 @@ func TestYourEmailMustBeValidAndFree(t *testing.T) {
 		AssertUnprocessable().AssertInvalid("name", "email")
 	client.ActingAs(&user).
 		PutJSON("/staff/account", map[string]any{"name": user.Name, "email": other.Email, "current_password": "password"}).
-		AssertUnprocessable().AssertInvalidMessage("email", "already has an account")
+		AssertUnprocessable().AssertInvalidMessage("email", "can't be used")
 }
 
 func TestUsersCanChangeTheirPassword(t *testing.T) {

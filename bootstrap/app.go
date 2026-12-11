@@ -7,6 +7,8 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/db/postgres"
 	"go.laravel.com/inertia"
+	"go.laravel.com/middleware"
+	"go.laravel.com/notification"
 	"go.laravel.com/web"
 
 	"app/commands"
@@ -16,6 +18,7 @@ import (
 	"app/jobs"
 	"app/listeners"
 	"app/models"
+	"app/notifications"
 	"app/resources"
 	"app/routes"
 	"app/services"
@@ -23,18 +26,35 @@ import (
 )
 
 func Options() laravel.Options {
+	// Read from the environment in Configure, which runs before Middleware.
+	proxies := security.DefaultTrustedProxies
+
 	return laravel.Options{
 		Routes: laravel.Routes{
-			Web:      routes.Web,
-			API:      routes.API,
-			Channels: routes.Channels,
-			Bare:     routes.Bare,
-			Health:   "/up",
+			Web:    routes.Web,
+			API:    routes.API,
+			Bare:   routes.Bare,
+			Health: "/up",
 		},
+		Configure: func(cfg *config.Config, env *config.Env) {
+			// TRUSTED_PROXIES: only the proxy in front of the app (nginx in
+			// Docker, or a tunnel such as cloudflared on the same host, which
+			// the loopback default covers). See security.TrustedProxies.
+			proxies = security.TrustedProxies(env.String("TRUSTED_PROXIES", ""))
+
+			// Sparrow SMS is a notification channel of Chhapo's own (see
+			// notifications/sparrow.go); the framework's texter only knows
+			// log and telnyx, so it keeps "log" and is never used for texts.
+			if cfg.SMS.Sender == "sparrow" {
+				cfg.SMS.Sender = "log"
+			}
+		},
+		NotificationChannels: []notification.Channel{notifications.SparrowChannel},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
-			// Loopback covers a tunnel or reverse proxy on the same host (such as
-			// cloudflared) when the app listens on 127.0.0.1 only.
-			m.Proxies = []string{"127.0.0.0/8", "::1/128", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"}
+			m.Proxies = proxies
+
+			// Only the app's own pages may call the API from a browser.
+			m.Replace(middleware.HandleCORS{AllowedOrigins: []string{security.Origin(cfg.App.URL)}})
 
 			// CSP (with a per-request nonce), Referrer-Policy, Permissions-Policy
 			// and HSTS on https. Outermost in the web group so the nonce is set

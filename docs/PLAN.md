@@ -1,5 +1,7 @@
 # Chhapo: product and technical plan
 
+This is the original product and technical plan, kept up to date where it describes how the app works today. The current list of what is done, next and planned is [FEATURES.md](FEATURES.md); the full, current route list is `go run . route:list`.
+
 ## Goals
 
 - Let a customer send a print job to a nearby shop from their phone in under a minute, with no app and no account: scan the QR code, upload, choose options, see the price, done.
@@ -62,35 +64,39 @@ PENDING ──► PRINTING ──► READY ──► COLLECTED
 - **Page counting**: PDFs with pdfcpu in relaxed mode; password-protected or broken PDFs are rejected with a friendly message; more than 2,000 pages is refused. A photo counts as one page.
 - **Size limit**: 25 MB per file, enforced by validation and by the route's request limit; nginx allows 30 MB bodies.
 - **Storage**: the private `local` disk (`storage/app/private/uploads/{shop_id}/`), kept on a Docker volume. Staff download through an authorised handler; there's no public URL.
-- **Orphans**: uploads that never become part of an order stay in storage for now. A scheduled cleanup job is planned for v1.1.
+- **Retention**: `uploads:prune` runs hourly from the `scheduler` service. Uploads never claimed by an order are deleted after `UPLOAD_ORPHAN_HOURS` (24); the files of orders collected or cancelled more than `UPLOAD_RETENTION_DAYS` (7) ago are deleted and the upload is marked `purged_at`, while the order is kept.
+- **Abuse limits**: uploads must come from the app's own pages; per-address and per-shop daily byte quotas; a free-disk floor; at most two PDFs parsed at once, and PDFs with more than 100,000 objects refused before parsing.
 
 ## QR code per shop
 
-Each shop's QR code encodes its order page, `/s/{slug}`, on the address the app is served from. The owner sees and prints it from Settings. In production Laravel answers only the host in `APP_URL`, so `APP_URL` (in Docker, `DOCKER_APP_URL`) must be the public or shop-LAN address that phones can reach, not `localhost`.
+Each shop's QR code encodes its order page, `/s/{slug}`. The server builds that address from `APP_URL` (in Docker, `DOCKER_APP_URL`) and sends it to the Settings page, so the QR code is the same whichever address staff opened Settings from; a poster printed from `localhost` still works. The owner sees and prints it from Settings. In production Laravel answers only the host in `APP_URL`, so it must be the public or shop-LAN address that phones can reach, not `localhost`.
 
 ## Staff authentication and roles
 
 - Session-based sign-in (database sessions, encrypted cookies, CSRF protection) using Laravel for Go's auth.
-- Every staff user belongs to one shop (`users.shop_id`) and has a role: `owner` or `staff`.
-- Every staff query is scoped to the signed-in user's shop, so an order id from another shop returns 404.
-- Only owners can open and change Settings (`ManageShopSettings` ability).
-- The seeder creates the demo shop's owner from `SEED_OWNER_EMAIL` / `SEED_OWNER_PASSWORD`. Inviting more staff is done in the database for now.
+- Every staff user belongs to one shop (`users.shop_id`) and has a role: `owner` or `staff`. Platform admins (`users.super_admin`) may have no shop; they manage every shop at `/admin`.
+- Every staff query is scoped to the signed-in user's shop (`models.StaffShop`), so an order id from another shop returns 404.
+- Only owners can open and change Settings, Reports and the team (`ManageShopSettings`, `ViewReports`, `ManageTeam` abilities). Owners can't manage a platform admin who works at their shop.
+- Owners add staff and co-owners, change roles, set new passwords and remove people at `/staff/team`; everyone edits their own account at `/staff/account`.
+- The first admin is created with `admin:create <email>`. The seeder creates the demo shop and its owner and staff logins only in demo mode (`DEMO_MODE=true`) or outside production, and never changes an existing account.
 
 ## Data model
 
 | Table | Key columns |
 | --- | --- |
 | `shops` | `slug` (unique, used in URLs), `name`, `address`, `phone`, `accepting_orders`, `collage_sheet_fee` |
-| `users` | `name`, `email`, `password`, `shop_id` → shops, `role` (`owner`, `staff`) |
-| `price_rules` | `shop_id`, `paper_size`, `color_mode`, `sides`, `price_per_page`; unique per shop and combination; price ≥ 0 |
-| `binding_prices` | `shop_id`, `binding` (`STAPLE`, `SPIRAL`, `HARD`), `price`; unique per shop and binding |
-| `orders` | UUID `id`, `shop_id`, `code` (unique per shop), customer name and phone, `paper_size`, `mode`, `note`, `status`, `payment_status`, `payment_method`, `collage_sheets`, `collage_paisa`, `total_paisa`; indexed on (`shop_id`, `status`, `created_at`) |
-| `uploads` | UUID `id`, `shop_id`, `order_id` (nullable until claimed), `original_name`, `path`, `content_type`, `size_bytes`, `page_count`, `kind` |
+| `users` | `name`, `email`, `password`, `shop_id` → shops (nullable for admins), `role` (`owner`, `staff`), `super_admin` |
+| `price_rules` | `shop_id`, `paper_size`, `color_mode`, `sides`, `price_per_page`; unique per shop and combination; price from 0 to Rs 10,000 |
+| `binding_prices` | `shop_id`, `binding` (`STAPLE`, `SPIRAL`, `HARD`), `price`; unique per shop and binding; price from 0 to Rs 10,000 |
+| `orders` | UUID `id`, `shop_id`, `code` (unique per shop), customer name and phone, `paper_size`, `mode`, `note`, `status`, `payment_status`, `payment_method`, `collage_sheets`, `collage_paisa`, `total_paisa` (≥ 0), `ready_notified_at` (set when the "ready" text is queued, so it's sent once); indexed on (`shop_id`, `status`, `created_at`) |
+| `uploads` | UUID `id`, `shop_id`, `order_id` (nullable until claimed), `original_name`, `path`, `content_type`, `size_bytes`, `page_count`, `kind`, `purged_at` (file deleted by retention) |
 | `order_items` | `order_id`, `upload_id`, `kind` (`document`, `collage_photo`), `copies`, `color_mode`, `sides`, `binding`, `page_count`, `subtotal_paisa` |
 
-Plus the framework's `sessions`, `cache`, `jobs` and `failed_jobs` tables. Deleting a shop cascades to its prices, users and orders; an upload that's part of an order can't be deleted.
+Walk-in counter orders and the service catalogue add their own tables and columns; see `database/migrations`. Plus the framework's `sessions`, `cache`, `jobs` and `failed_jobs` tables. Deleting a shop cascades to its prices, users and orders; an upload that's part of an order can't be deleted.
 
 ## Routes and API
+
+The main routes are below. The app has more (order history, team, account, reports, admin, counter orders, `/ready`); `go run . route:list` lists them all, and [FEATURES.md](FEATURES.md) describes each page.
 
 | Method and path | Who | Purpose |
 | --- | --- | --- |
@@ -109,12 +115,12 @@ Plus the framework's `sessions`, `cache`, `jobs` and `failed_jobs` tables. Delet
 ## Security notes
 
 - Server-side price calculation; the client's totals are never trusted.
-- Uploads: content-type sniffing, extension allow list, 25 MB limit, page cap, 60 uploads per minute per client, files stored outside `public/` and downloaded only through an authorised, shop-scoped handler.
+- Uploads: content-type sniffing, extension allow list, 25 MB limit, page cap, 40 uploads per minute per client, same-origin only, daily byte quotas, files stored outside `public/` and downloaded only through an authorised, shop-scoped handler under a cleaned file name.
 - Uploads can only be claimed by an order in the same shop, once.
 - Order pages use UUIDs; staff routes are shop-scoped and owner actions are checked by an ability.
-- Production runs with `APP_DEBUG=false`, answers only the `APP_URL` host, trusts `X-Forwarded-*` only from private networks, and sends `X-Frame-Options` and `X-Content-Type-Options`.
-- The container runs as a non-root user; secrets (`APP_KEY`, database password) come from the environment, never from the image or the repository.
-- To do: rate-limit order placement and login more tightly, add a retention period for files, and change the default owner password on first sign-in.
+- Production runs with `APP_DEBUG=false`, answers only the `APP_URL` host, trusts `X-Forwarded-*` only from `TRUSTED_PROXIES` (loopback by default; the Docker stack adds nginx's own network, and nginx overwrites those headers), and sends a nonce-based CSP, `X-Frame-Options` and `X-Content-Type-Options`.
+- Order placement and sign-ins are rate limited per address (and per email for sign-ins), in the app and again in nginx.
+- The containers run as a non-root user on a read-only filesystem with no capabilities; secrets (`APP_KEY`, database password) come from the environment, never from the image or the repository. Production refuses default or empty seed passwords.
 
 ## Roadmap
 
@@ -127,13 +133,13 @@ Customer order page with uploads, page counting, options, photo sheet and live p
 ### v1.1
 
 - Online payment with **eSewa** and **Khalti** (pay on order or at pickup), with webhook verification and `payment_method` recorded.
-- **SMS or push notification** when an order is ready (Sparrow SMS or similar), queued through the worker.
+- **SMS** when an order is ready (Sparrow SMS or Telnyx), queued through the worker: done. Push notifications are still open.
 - **Live updates** through broadcasting (Reverb WebSockets) instead of polling, for both the queue and the status page.
 - **Page ranges** per file (for example "1-5, 8").
 - **DOCX/PPTX → PDF** conversion with LibreOffice in a queued job, then page counting as usual.
-- **Orphan-upload cleanup**: a scheduled job that deletes uploads not claimed within 24 hours (adds a `scheduler` service running `schedule:work`).
+- **Orphan-upload cleanup**: done (`uploads:prune`, see File handling).
 - **S3-compatible storage** for uploads, so the app can run on more than one server.
-- Staff management in Settings (invite, remove, change role).
+- Staff management: done (`/staff/team`).
 
 ### v2
 

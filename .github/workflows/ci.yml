@@ -36,14 +36,14 @@ jobs:
             DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/chhapo?sslmode=disable
 
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-            - uses: actions/setup-node@v4
+            - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
               with:
                   node-version: 22
                   cache: npm
 
-            - uses: actions/setup-go@v5
+            - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
               with:
                   go-version-file: go.mod
 
@@ -62,6 +62,15 @@ jobs:
             - name: Generate a throwaway APP_KEY
               run: echo "APP_KEY=$(go run . key:generate --show)" >> "$GITHUB_ENV"
 
+            - name: Go format check
+              run: |
+                  unformatted="$(gofmt -l .)"
+                  if [ -n "$unformatted" ]; then
+                      echo "These files need gofmt:"
+                      echo "$unformatted"
+                      exit 1
+                  fi
+
             - name: Vet
               run: go vet ./...
 
@@ -72,13 +81,42 @@ jobs:
         name: Docker image
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@v4
-            - uses: docker/setup-buildx-action@v3
+            - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+            - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
             - name: Build image
-              uses: docker/build-push-action@v6
+              uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
               with:
                   context: .
                   push: false
-                  tags: chhapo:ci
+                  load: true
+                  tags: chhapo:latest
                   cache-from: type=gha
                   cache-to: type=gha,mode=max
+
+            # Start the real stack (db, app, nginx) from the image just built
+            # and wait until /ready answers through nginx.
+            - name: Smoke test the stack
+              env:
+                  POSTGRES_PASSWORD: ci-only-password
+                  HTTP_PORT: '8080'
+                  DOCKER_APP_URL: http://localhost:8080
+              run: |
+                  export APP_KEY="$(docker run --rm chhapo:latest key:generate --show)"
+                  docker compose up -d --no-build db app web
+                  for i in $(seq 1 60); do
+                      if curl -fsS http://localhost:8080/ready; then
+                          echo
+                          echo "stack is ready"
+                          exit 0
+                      fi
+                      sleep 2
+                  done
+                  docker compose ps
+                  docker compose logs app web
+                  exit 1
+
+            - name: Stop the stack
+              if: always()
+              env:
+                  POSTGRES_PASSWORD: ci-only-password
+              run: docker compose down -v

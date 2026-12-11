@@ -2,7 +2,6 @@ package team
 
 import (
 	"errors"
-	"net/http"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/hash"
@@ -27,7 +26,7 @@ func (f *StoreMember) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Name, rule.Required, rule.Max(100)),
 		rule.Field(&f.Email, rule.Required, rule.Email, rule.Max(255),
-			rule.Unique("users", "email").IgnoreCase().Message("Someone already has an account with this email.")),
+			rule.Unique("users", "email").IgnoreCase().Message("This email can't be used for a new account. Please use another one.")),
 		rule.Field(&f.Password, rule.Required, rule.Min(8), hash.Password),
 		rule.Field(&f.Role, rule.Required, rule.In(models.Staff, models.Owner)),
 	)
@@ -139,21 +138,7 @@ func Destroy(r *web.Request) *web.Response {
 
 // OwnShop loads the signed-in owner's shop.
 func OwnShop(r *web.Request) (models.Shop, error) {
-	user := models.CurrentUser(r)
-	if user.ShopID == nil {
-		return models.Shop{}, &web.Error{Status: http.StatusForbidden, Message: "Your account isn't linked to a shop yet."}
-	}
-
-	shop, err := model.Find[models.Shop](r, *user.ShopID)
-	if err != nil {
-		return models.Shop{}, err
-	}
-
-	if err := auth.Authorize(r, models.ManageTeam(&shop)); err != nil {
-		return models.Shop{}, err
-	}
-
-	return shop, nil
+	return models.StaffShop(r, models.ManageTeam)
 }
 
 // FindMember loads the team member the route names, if the signed-in owner

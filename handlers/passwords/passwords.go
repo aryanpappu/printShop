@@ -7,6 +7,10 @@ import (
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
+
+	"app/handlers/account"
+	"app/models"
+	"app/services"
 )
 
 type UpdatePassword struct {
@@ -24,6 +28,10 @@ func (f *UpdatePassword) Rules() validation.Rules {
 // Update changes the signed-in user's own password. This device stays signed
 // in; every other session and remember cookie stops working.
 func Update(r *web.Request) *web.Response {
+	if services.From(r).Demo.IsDemoLogin(models.CurrentUser(r).Email) {
+		return web.Invalid("password", account.DemoLoginLocked)
+	}
+
 	form, err := r.Validate[UpdatePassword]()
 	if err != nil {
 		return web.Fail(err)

@@ -1,10 +1,28 @@
 import { router, usePage } from '@inertiajs/react';
+import AccountCircleIcon from '@mui/icons-material/AccountCircle';
+import AddCircleIcon from '@mui/icons-material/AddCircle';
+import BarChartIcon from '@mui/icons-material/BarChart';
+import DesignServicesIcon from '@mui/icons-material/DesignServices';
+import GroupIcon from '@mui/icons-material/Group';
+import ListAltIcon from '@mui/icons-material/ListAlt';
+import LocalPrintshopIcon from '@mui/icons-material/LocalPrintshop';
 import LogoutIcon from '@mui/icons-material/Logout';
+import MenuIcon from '@mui/icons-material/Menu';
+import QrCode2Icon from '@mui/icons-material/QrCode2';
+import StorefrontIcon from '@mui/icons-material/Storefront';
 import Alert from '@mui/material/Alert';
 import AppBar from '@mui/material/AppBar';
+import BottomNavigation from '@mui/material/BottomNavigation';
+import BottomNavigationAction from '@mui/material/BottomNavigationAction';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Container from '@mui/material/Container';
+import Drawer from '@mui/material/Drawer';
+import List from '@mui/material/List';
+import ListItemButton from '@mui/material/ListItemButton';
+import ListItemIcon from '@mui/material/ListItemIcon';
+import ListItemText from '@mui/material/ListItemText';
+import Paper from '@mui/material/Paper';
 import Snackbar from '@mui/material/Snackbar';
 import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
@@ -18,30 +36,98 @@ interface SharedProps {
     [key: string]: unknown;
 }
 
+interface NavItem {
+    href: string;
+    label: string;
+    short?: string;
+    icon: ReactNode;
+}
+
+/** The height of the bottom navigation bar on phones and small tablets. */
+const BOTTOM_NAV = 64;
+
+function visit(href: string) {
+    router.visit(href);
+}
+
+/**
+ * Which pages a user can reach. Staff and owners work a shop's queue; only
+ * owners change its services, prices, team and reports; platform admins
+ * also see the shop directory, and may have no shop of their own.
+ */
+function navItems(auth: SharedProps['auth']) {
+    const hasShop = auth?.has_shop !== false;
+    const owner = auth?.role === 'owner' && hasShop;
+
+    const main: NavItem[] = hasShop
+        ? [
+              { href: '/staff', label: 'Print queue', short: 'Queue', icon: <LocalPrintshopIcon /> },
+              { href: '/staff/orders', label: 'Orders', icon: <ListAltIcon /> },
+          ]
+        : [];
+    const counter: NavItem | null = hasShop
+        ? { href: '/staff/orders/new', label: 'Counter order', short: 'New order', icon: <AddCircleIcon /> }
+        : null;
+    const more: NavItem[] = [
+        ...(owner
+            ? [
+                  { href: '/staff/services', label: 'Services', icon: <DesignServicesIcon /> },
+                  { href: '/staff/settings', label: 'Prices & QR', icon: <QrCode2Icon /> },
+                  { href: '/staff/team', label: 'Team', icon: <GroupIcon /> },
+                  { href: '/staff/reports', label: 'Reports', icon: <BarChartIcon /> },
+              ]
+            : []),
+        ...(auth?.super_admin === true ? [{ href: '/admin', label: 'Shops', icon: <StorefrontIcon /> }] : []),
+        { href: '/staff/account', label: 'Account', icon: <AccountCircleIcon /> },
+    ];
+
+    return { main, counter, more };
+}
+
+function isActive(url: string, href: string) {
+    const path = url.split('?')[0];
+    if (href === '/staff') return path === '/staff' || path === '/staff/';
+    if (href === '/staff/orders') return path === href || (path.startsWith(href + '/') && path !== '/staff/orders/new');
+    return path === href || path.startsWith(href + '/');
+}
+
 export default function StaffLayout({ children, shopName }: { children: ReactNode; shopName: string }) {
     const { props, flash, url } = usePage<SharedProps>();
     const toast = typeof flash?.toast === 'string' ? flash.toast : null;
     const [open, setOpen] = useState(false);
+    const [moreOpen, setMoreOpen] = useState(false);
 
     useEffect(() => setOpen(toast !== null), [toast, flash]);
 
-    const tab = (href: string, label: string) => {
-        const active = url === href || url.startsWith(href + '?');
+    const { main, counter, more } = navItems(props.auth);
+
+    const tab = (item: NavItem) => {
+        const active = url === item.href || url.startsWith(item.href + '?');
         return (
             <Button
-                href={href}
+                key={item.href}
+                href={item.href}
                 onClick={(event) => {
                     event.preventDefault();
-                    router.visit(href);
+                    visit(item.href);
                 }}
                 variant={active ? 'contained' : 'text'}
                 color={active ? 'primary' : 'inherit'}
                 size="small"
             >
-                {label}
+                {item.label}
             </Button>
         );
     };
+
+    // On phones the bar holds the everyday pages and "More" opens the rest.
+    // A platform admin with no shop has no queue, so their own pages go in
+    // the bar instead.
+    const everyday = [...main, ...(counter ? [counter] : [])];
+    const bottom = everyday.length > 0 ? everyday : more.slice(0, 3);
+    const drawer = everyday.length > 0 ? more : more.slice(3);
+    const moreActive = drawer.some((item) => isActive(url, item.href));
+    const current = moreActive ? 'more' : (bottom.find((item) => isActive(url, item.href))?.href ?? false);
 
     return (
         <Box sx={{ minHeight: '100vh', bgcolor: 'background.default' }}>
@@ -55,21 +141,22 @@ export default function StaffLayout({ children, shopName }: { children: ReactNod
                 <Container maxWidth="xl">
                     <Toolbar disableGutters sx={{ gap: 2, flexWrap: 'wrap', py: 1 }}>
                         <Logo />
-                        <Typography variant="body2" color="text.secondary" noWrap>
+                        <Typography variant="body2" color="text.secondary" noWrap sx={{ minWidth: 0, flexShrink: 1 }}>
                             {shopName}
                         </Typography>
-                        <Box sx={{ ml: 'auto', display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
-                            {props.auth?.has_shop !== false && tab('/staff', 'Print queue')}
-                            {props.auth?.has_shop !== false && tab('/staff/orders', 'Orders')}
-                            {props.auth?.role === 'owner' && tab('/staff/settings', 'Prices & QR')}
-                            {props.auth?.role === 'owner' &&
-                                props.auth.has_shop !== false &&
-                                tab('/staff/team', 'Team')}
-                            {props.auth?.role === 'owner' &&
-                                props.auth.has_shop !== false &&
-                                tab('/staff/reports', 'Reports')}
-                            {props.auth?.super_admin === true && tab('/admin', 'Shops')}
-                            {tab('/staff/account', 'Account')}
+                        <Box
+                            component="nav"
+                            aria-label="Staff pages"
+                            sx={{
+                                ml: 'auto',
+                                display: { xs: 'none', md: 'flex' },
+                                flexWrap: 'wrap',
+                                gap: 1,
+                                alignItems: 'center',
+                            }}
+                        >
+                            {main.map(tab)}
+                            {more.map(tab)}
                             <Button
                                 size="small"
                                 color="inherit"
@@ -82,14 +169,96 @@ export default function StaffLayout({ children, shopName }: { children: ReactNod
                     </Toolbar>
                 </Container>
             </AppBar>
-            <Container maxWidth="xl" sx={{ py: 3 }}>
+
+            <Container
+                maxWidth="xl"
+                sx={{ py: 3, pb: { xs: `calc(${BOTTOM_NAV}px + 24px + env(safe-area-inset-bottom))`, md: 3 } }}
+            >
                 {children}
             </Container>
+
+            <Paper
+                className="no-print"
+                component="nav"
+                aria-label="Staff pages"
+                elevation={8}
+                sx={{
+                    display: { xs: 'block', md: 'none' },
+                    position: 'fixed',
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    zIndex: (theme) => theme.zIndex.appBar,
+                    borderRadius: 0,
+                    pb: 'env(safe-area-inset-bottom)',
+                }}
+            >
+                <BottomNavigation
+                    showLabels
+                    value={current}
+                    onChange={(_, value: string) => {
+                        if (value === 'more') setMoreOpen(true);
+                        else visit(value);
+                    }}
+                    sx={{ height: BOTTOM_NAV }}
+                >
+                    {bottom.map((item) => (
+                        <BottomNavigationAction
+                            key={item.href}
+                            value={item.href}
+                            label={item.short ?? item.label}
+                            icon={item.icon}
+                            href={item.href}
+                            onClick={(event) => event.preventDefault()}
+                            sx={{ minWidth: 0 }}
+                        />
+                    ))}
+                    <BottomNavigationAction value="more" label="More" icon={<MenuIcon />} sx={{ minWidth: 0 }} />
+                </BottomNavigation>
+            </Paper>
+
+            <Drawer
+                anchor="bottom"
+                open={moreOpen}
+                onClose={() => setMoreOpen(false)}
+                slotProps={{ paper: { sx: { borderTopLeftRadius: 16, borderTopRightRadius: 16, pb: 2 } } }}
+            >
+                <List aria-label="More pages">
+                    {drawer.map((item) => (
+                        <ListItemButton
+                            key={item.href}
+                            selected={isActive(url, item.href)}
+                            onClick={() => {
+                                setMoreOpen(false);
+                                visit(item.href);
+                            }}
+                            sx={{ minHeight: 52 }}
+                        >
+                            <ListItemIcon>{item.icon}</ListItemIcon>
+                            <ListItemText primary={item.label} />
+                        </ListItemButton>
+                    ))}
+                    <ListItemButton
+                        onClick={() => {
+                            setMoreOpen(false);
+                            router.post('/staff/logout');
+                        }}
+                        sx={{ minHeight: 52 }}
+                    >
+                        <ListItemIcon>
+                            <LogoutIcon />
+                        </ListItemIcon>
+                        <ListItemText primary="Log out" />
+                    </ListItemButton>
+                </List>
+            </Drawer>
+
             <Snackbar
                 open={open}
                 autoHideDuration={3000}
                 onClose={() => setOpen(false)}
                 anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+                sx={{ bottom: { xs: BOTTOM_NAV + 16, md: 24 } }}
             >
                 <Alert severity="success" variant="filled" onClose={() => setOpen(false)}>
                     {toast}

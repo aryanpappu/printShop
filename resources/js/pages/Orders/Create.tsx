@@ -1,123 +1,188 @@
 import { Head, router } from '@inertiajs/react';
+import AddIcon from '@mui/icons-material/Add';
 import AddPhotoAlternateOutlinedIcon from '@mui/icons-material/AddPhotoAlternateOutlined';
 import CloseIcon from '@mui/icons-material/Close';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
 import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined';
+import RefreshIcon from '@mui/icons-material/Refresh';
+import RemoveIcon from '@mui/icons-material/Remove';
 import SendIcon from '@mui/icons-material/Send';
 import UploadFileOutlinedIcon from '@mui/icons-material/UploadFileOutlined';
 import Alert from '@mui/material/Alert';
+import AlertTitle from '@mui/material/AlertTitle';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import ButtonBase from '@mui/material/ButtonBase';
 import Card from '@mui/material/Card';
 import Chip from '@mui/material/Chip';
 import CircularProgress from '@mui/material/CircularProgress';
 import Container from '@mui/material/Container';
-import Divider from '@mui/material/Divider';
 import IconButton from '@mui/material/IconButton';
 import LinearProgress from '@mui/material/LinearProgress';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import { useMemo, useRef, useState } from 'react';
-import type { ChangeEvent, FormEvent, ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ChangeEvent, Dispatch, FormEvent, ReactNode, SetStateAction } from 'react';
 
 import Choice from '@/components/Choice';
 import PublicLayout from '@/layouts/PublicLayout';
-import { bindingLabels, colorLabels, npr, paperLabels, sidesLabels } from '@/lib/format';
-import { collageCost, collageSheets, itemCost, pagePrice } from '@/lib/pricing';
-import type { Binding, ColorMode, OrderMode, PaperSize, Prices, PrintSettings, Shop, Sides, Upload } from '@/types';
+import { bindingLabels, colorLabels, isNepaliMobile, npr, paperLabels, sidesLabels } from '@/lib/format';
+import {
+    cheapestPage,
+    collageCost,
+    collageSheets,
+    fitSettings,
+    itemCost,
+    offeredBindings,
+    offeredColors,
+    offeredSides,
+    offeredSizes,
+    offersCollage,
+} from '@/lib/pricing';
+import { acceptedTypes, checkFile, formatSize, photoTypes, pool, shrinkPhoto, uploadFile } from '@/lib/uploads';
+import type { OrderMode, PaperSize, Prices, PrintSettings, Shop, Upload } from '@/types';
 
 interface Props {
     shop: Shop;
     prices: Prices;
     photos_per_collage_sheet: number;
+    max_upload_kb?: number;
 }
 
 interface FileEntry {
     key: string;
     name: string;
+    // The file to send, kept so a failed upload can be retried. It is missing
+    // when the file was refused before upload (wrong type or too big).
+    file?: File;
     preview?: string;
     upload?: Upload;
     error?: string;
+    preparing?: boolean;
+    progress: number;
     settings: PrintSettings;
 }
 
+type SetList = Dispatch<SetStateAction<FileEntry[]>>;
+
 const defaults: PrintSettings = { copies: 1, color_mode: 'BW', sides: 'SINGLE', binding: 'NONE' };
-const accept = 'application/pdf,image/jpeg,image/png,image/webp';
+const maxCopies = 500;
+const placedKeys = /^(shop|items|customer_name|customer_phone|note|collage_upload_ids(\.\d+)?)$/;
+const itemKey = /^items\.(\d+)(\.|$)/;
 
-async function uploadFile(slug: string, file: File): Promise<Upload> {
-    const body = new FormData();
-    body.append('file', file);
-
-    const response = await fetch(`/api/shops/${slug}/uploads`, {
-        method: 'POST',
-        body,
-        headers: { Accept: 'application/json' },
-    });
-    const json = await response.json().catch(() => ({}));
-
-    if (!response.ok) {
-        const message = json?.errors?.file?.[0] ?? json?.errors?.shop?.[0] ?? json?.message;
-        throw new Error(message || 'Upload failed. Please try again.');
-    }
-
-    return json as Upload;
-}
-
-export default function Create({ shop, prices, photos_per_collage_sheet: perSheet }: Props) {
+export default function Create({
+    shop,
+    prices,
+    photos_per_collage_sheet: perSheet,
+    max_upload_kb: maxKb = 25600,
+}: Props) {
     const open = shop.accepting_orders !== false;
-    const [paperSize, setPaperSize] = useState<PaperSize>('A4');
+    const sizes = offeredSizes(prices);
+    const [paperSize, setPaperSize] = useState<PaperSize>(sizes.includes('A4') ? 'A4' : (sizes[0] ?? 'A4'));
     const [mode, setMode] = useState<OrderMode>('UNIFORM');
-    const [uniform, setUniform] = useState<PrintSettings>(defaults);
+    const [uniform, setUniform] = useState<PrintSettings>(() => fitSettings(prices, paperSize, defaults));
     const [files, setFiles] = useState<FileEntry[]>([]);
     const [photos, setPhotos] = useState<FileEntry[]>([]);
     const [name, setName] = useState('');
     const [phone, setPhone] = useState('');
+    const [phoneTouched, setPhoneTouched] = useState(false);
     const [note, setNote] = useState('');
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [sending, setSending] = useState(false);
     const fileInput = useRef<HTMLInputElement>(null);
     const photoInput = useRef<HTMLInputElement>(null);
+    const previews = useRef(new Set<string>());
+    const removed = useRef(new Set<string>());
+    // The file entry behind each items.N the last time the order was sent, so
+    // the server's items.N.* errors land on the right file card.
+    const sentKeys = useRef<string[]>([]);
+    const run = useMemo(() => pool(3), []);
 
-    const add = async (
-        event: ChangeEvent<HTMLInputElement>,
-        setList: React.Dispatch<React.SetStateAction<FileEntry[]>>,
-    ) => {
+    useEffect(() => {
+        const urls = previews.current;
+        return () => urls.forEach((url) => URL.revokeObjectURL(url));
+    }, []);
+
+    const update = (setList: SetList, key: string, change: Partial<FileEntry>) =>
+        setList((list) => list.map((e) => (e.key === key ? { ...e, ...change } : e)));
+
+    const send = (setList: SetList, key: string, original: File) =>
+        run(async () => {
+            if (removed.current.has(key)) return;
+            update(setList, key, { error: undefined, progress: 0, preparing: true });
+            const file = await shrinkPhoto(original);
+            if (removed.current.has(key)) return;
+            update(setList, key, { file, preparing: false });
+            try {
+                const upload = await uploadFile(shop.slug, file, (progress) => update(setList, key, { progress }));
+                update(setList, key, { upload, progress: 1 });
+            } catch (error) {
+                const message = error instanceof Error ? error.message : 'Upload failed. Please tap Retry.';
+                update(setList, key, { error: message });
+            }
+        });
+
+    const add = (event: ChangeEvent<HTMLInputElement>, setList: SetList, allowed: string[]) => {
         const picked = Array.from(event.target.files ?? []);
         event.target.value = '';
 
-        const entries = picked.map<FileEntry>((file) => ({
-            key: crypto.randomUUID(),
-            name: file.name,
-            preview: file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined,
-            settings: { ...defaults },
-        }));
+        const entries = picked.map<FileEntry>((file) => {
+            const problem = checkFile(file, allowed, maxKb);
+            let preview: string | undefined;
+            if (!problem && file.type.startsWith('image/')) {
+                preview = URL.createObjectURL(file);
+                previews.current.add(preview);
+            }
+            return {
+                key: crypto.randomUUID(),
+                name: file.name,
+                file: problem ? undefined : file,
+                preview,
+                error: problem ?? undefined,
+                preparing: !problem,
+                progress: 0,
+                settings: fitSettings(prices, paperSize, defaults),
+            };
+        });
         setList((list) => [...list, ...entries]);
-
-        await Promise.all(
-            picked.map(async (file, i) => {
-                const key = entries[i].key;
-                try {
-                    const upload = await uploadFile(shop.slug, file);
-                    setList((list) => list.map((e) => (e.key === key ? { ...e, upload } : e)));
-                } catch (error) {
-                    const message = error instanceof Error ? error.message : 'Upload failed.';
-                    setList((list) => list.map((e) => (e.key === key ? { ...e, error: message } : e)));
-                }
-            }),
-        );
+        entries.forEach((entry) => {
+            if (entry.file) void send(setList, entry.key, entry.file);
+        });
     };
 
-    const remove = (key: string, setList: React.Dispatch<React.SetStateAction<FileEntry[]>>) =>
-        setList((list) => list.filter((e) => e.key !== key));
+    const remove = (setList: SetList, entry: FileEntry) => {
+        removed.current.add(entry.key);
+        if (entry.preview) {
+            URL.revokeObjectURL(entry.preview);
+            previews.current.delete(entry.preview);
+        }
+        setList((list) => list.filter((e) => e.key !== entry.key));
+    };
+
+    const retry = (setList: SetList, entry: FileEntry) => {
+        if (entry.file) void send(setList, entry.key, entry.file);
+    };
+
+    const choosePaper = (size: PaperSize) => {
+        setPaperSize(size);
+        setUniform((s) => fitSettings(prices, size, s));
+        setFiles((list) => list.map((e) => ({ ...e, settings: fitSettings(prices, size, e.settings) })));
+    };
 
     const updateFile = (key: string, change: Partial<PrintSettings>) =>
         setFiles((list) => list.map((e) => (e.key === key ? { ...e, settings: { ...e.settings, ...change } } : e)));
 
+    const settingsOf = (entry: FileEntry) => (mode === 'UNIFORM' ? uniform : entry.settings);
     const readyFiles = files.filter((f) => f.upload);
     const readyPhotos = photos.filter((p) => p.upload);
-    const uploading = [...files, ...photos].some((e) => !e.upload && !e.error);
+    const everything = [...files, ...photos];
+    const inFlight = everything.filter((e) => !e.upload && !e.error);
+    const uploading = inFlight.length > 0;
+    const failed = everything.some((e) => e.error);
+    const collageOffered = offersCollage(prices, paperSize);
+    const phoneInvalid = phone.trim() !== '' && !isNepaliMobile(phone);
 
     const total = useMemo(() => {
         const items = readyFiles.reduce(
@@ -128,9 +193,45 @@ export default function Create({ shop, prices, photos_per_collage_sheet: perShee
         return items + collageCost(prices, paperSize, readyPhotos.length, perSheet);
     }, [readyFiles, readyPhotos.length, prices, paperSize, mode, uniform, perSheet]);
 
+    const fileErrors: Record<string, string[]> = {};
+    const otherErrors: string[] = [];
+    for (const [key, message] of Object.entries(errors)) {
+        const match = key.match(itemKey);
+        const entryKey = match ? sentKeys.current[Number(match[1])] : undefined;
+        if (entryKey && files.some((f) => f.key === entryKey)) {
+            (fileErrors[entryKey] ??= []).push(message);
+        } else if (!placedKeys.test(key)) {
+            otherErrors.push(message);
+        }
+    }
+    const hasErrors = Object.keys(errors).length > 0;
+
+    const reason = (() => {
+        if (!open) return "This shop isn't taking online orders right now";
+        if (sizes.length === 0) return "This shop hasn't set its prices yet";
+        if (everything.length === 0) return 'Add a file to continue';
+        if (uploading) {
+            const percent = Math.round((inFlight.reduce((sum, e) => sum + e.progress, 0) / inFlight.length) * 100);
+            return `Uploading… ${percent}%`;
+        }
+        if (failed) return 'Retry or remove the file that didn’t upload';
+        if (readyPhotos.length > 0 && !collageOffered)
+            return `Photo sheets aren't available on ${paperLabels[paperSize]} paper`;
+        if (name.trim() === '') return 'Enter your name';
+        if (phoneInvalid) return 'Check your mobile number';
+        return null;
+    })();
+    const canSend = reason === null && !sending;
+
     const submit = (event: FormEvent) => {
         event.preventDefault();
+        if (!canSend) {
+            setPhoneTouched(true);
+            return;
+        }
         setSending(true);
+        setErrors({});
+        sentKeys.current = readyFiles.map((f) => f.key);
         router.post(
             `/s/${shop.slug}/orders`,
             {
@@ -139,10 +240,7 @@ export default function Create({ shop, prices, photos_per_collage_sheet: perShee
                 paper_size: paperSize,
                 mode,
                 note: note.trim() === '' ? null : note,
-                items: readyFiles.map((f) => ({
-                    upload_id: f.upload!.id,
-                    ...(mode === 'UNIFORM' ? uniform : f.settings),
-                })),
+                items: readyFiles.map((f) => ({ upload_id: f.upload!.id, ...settingsOf(f) })),
                 collage_upload_ids: readyPhotos.map((p) => p.upload!.id),
             },
             {
@@ -152,14 +250,13 @@ export default function Create({ shop, prices, photos_per_collage_sheet: perShee
         );
     };
 
-    const canSend =
-        open && !uploading && !sending && name.trim() !== '' && (readyFiles.length > 0 || readyPhotos.length > 0);
     const sheets = collageSheets(readyPhotos.length, perSheet);
+    const failedPhotos = photos.filter((p) => p.error);
 
     return (
         <PublicLayout title={shop.name}>
             <Head title={`Print at ${shop.name}`} />
-            <Stack component="form" onSubmit={submit} spacing={4} sx={{ pb: 16 }}>
+            <Stack component="form" onSubmit={submit} noValidate spacing={4} sx={{ pb: hasErrors ? 30 : 16 }}>
                 <Box>
                     <Typography component="h1" variant="h5" sx={{ fontSize: { xs: 24, sm: 28 } }}>
                         {shop.name}
@@ -169,11 +266,17 @@ export default function Create({ shop, prices, photos_per_collage_sheet: perShee
                             {shop.address}
                         </Typography>
                     )}
-                    {(!open || errors.shop) && (
+                    {(!open || errors.shop || sizes.length === 0) && (
                         <Stack spacing={1.5} sx={{ mt: 2 }}>
                             {!open && (
                                 <Alert severity="warning" sx={{ borderRadius: 3 }}>
                                     This shop isn't taking online orders right now. Please ask at the counter.
+                                </Alert>
+                            )}
+                            {open && sizes.length === 0 && (
+                                <Alert severity="warning" sx={{ borderRadius: 3 }}>
+                                    This shop hasn't set its prices yet, so it can't take online orders. Please ask at
+                                    the counter.
                                 </Alert>
                             )}
                             {errors.shop && (
@@ -185,74 +288,34 @@ export default function Create({ shop, prices, photos_per_collage_sheet: perShee
                     )}
                 </Box>
 
-                <Section step={1} title="Paper size">
-                    <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 1 }}>
-                        {(Object.keys(paperLabels) as PaperSize[]).map((size) => (
-                            <Choice
-                                key={size}
-                                selected={paperSize === size}
-                                onSelect={() => setPaperSize(size)}
-                                title={paperLabels[size]}
-                                hint={`from ${npr(pagePrice(prices, size, { color_mode: 'BW', sides: 'DOUBLE' }))}/page`}
-                                badge={
-                                    size === 'A4' ? (
-                                        <Chip
-                                            label="Default"
-                                            size="small"
-                                            sx={{
-                                                height: 18,
-                                                fontSize: 10,
-                                                fontWeight: 600,
-                                                bgcolor: 'rgba(23, 89, 93, 0.1)',
-                                                color: 'primary.dark',
-                                                '& .MuiChip-label': { px: 0.75 },
-                                            }}
-                                        />
-                                    ) : undefined
-                                }
-                            />
-                        ))}
-                    </Box>
-                </Section>
-
-                <Section step={2} title="How should we print your files?">
-                    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1 }}>
-                        <Choice
-                            selected={mode === 'UNIFORM'}
-                            onSelect={() => setMode('UNIFORM')}
-                            title="Same for every file"
-                            hint="One colour, sides and binding choice for the whole order."
-                        />
-                        <Choice
-                            selected={mode === 'PER_FILE'}
-                            onSelect={() => setMode('PER_FILE')}
-                            title="Choose per file"
-                            hint="Set colour, sides, copies and binding for each file."
-                        />
-                    </Box>
-                    {mode === 'UNIFORM' && (
-                        <Card sx={{ mt: 2, p: 2, borderRadius: 4 }}>
-                            <SettingsEditor settings={uniform} onChange={(c) => setUniform((s) => ({ ...s, ...c }))} />
-                        </Card>
-                    )}
-                </Section>
-
                 <Section
-                    step={3}
-                    title="Files to print"
-                    hint="PDF, JPG, PNG or WEBP, up to 25 MB each. Photos print one per page."
+                    step={1}
+                    title="Add your files"
+                    hint={`PDF, JPG, PNG or WebP, up to ${formatSize(maxKb * 1024)} each. Photos print one per page.`}
                 >
                     {files.length > 0 && (
                         <Stack component="ul" spacing={1} sx={{ listStyle: 'none', p: 0, m: 0, mb: 1 }}>
                             {files.map((file) => (
-                                <Card component="li" key={file.key} sx={{ p: 1.5, borderRadius: 4 }}>
+                                <Card
+                                    component="li"
+                                    key={file.key}
+                                    sx={{
+                                        p: 1.5,
+                                        borderRadius: 4,
+                                        borderColor: fileErrors[file.key] || file.error ? 'error.main' : undefined,
+                                    }}
+                                >
                                     <Stack direction="row" spacing={1.5} alignItems="center">
                                         <FileBadge entry={file} />
                                         <Box sx={{ flex: 1, minWidth: 0 }}>
                                             <Typography variant="body2" fontWeight={600} noWrap title={file.name}>
                                                 {file.name}
                                             </Typography>
-                                            <FileStatus entry={file} />
+                                            <FileStatus
+                                                entry={file}
+                                                copies={settingsOf(file).copies}
+                                                onRetry={() => retry(setFiles, file)}
+                                            />
                                         </Box>
                                         {file.upload && (
                                             <Typography
@@ -265,29 +328,23 @@ export default function Create({ shop, prices, photos_per_collage_sheet: perShee
                                                         prices,
                                                         paperSize,
                                                         file.upload.page_count,
-                                                        mode === 'UNIFORM' ? uniform : file.settings,
+                                                        settingsOf(file),
                                                     ),
                                                 )}
                                             </Typography>
                                         )}
                                         <IconButton
                                             size="small"
-                                            onClick={() => remove(file.key, setFiles)}
+                                            onClick={() => remove(setFiles, file)}
                                             aria-label={`Remove ${file.name}`}
                                             sx={{ color: 'text.disabled', '&:hover': { color: 'error.main' } }}
                                         >
                                             <CloseIcon fontSize="small" />
                                         </IconButton>
                                     </Stack>
-                                    {mode === 'PER_FILE' && file.upload && (
-                                        <>
-                                            <Divider sx={{ my: 1.5 }} />
-                                            <SettingsEditor
-                                                settings={file.settings}
-                                                onChange={(c) => updateFile(file.key, c)}
-                                            />
-                                        </>
-                                    )}
+                                    {fileErrors[file.key]?.map((message) => (
+                                        <ErrorText key={message}>{message}</ErrorText>
+                                    ))}
                                 </Card>
                             ))}
                         </Stack>
@@ -295,26 +352,113 @@ export default function Create({ shop, prices, photos_per_collage_sheet: perShee
                     <input
                         ref={fileInput}
                         type="file"
-                        accept={accept}
+                        accept={acceptedTypes.join(',')}
                         multiple
                         hidden
-                        onChange={(e) => add(e, setFiles)}
+                        onChange={(e) => add(e, setFiles, acceptedTypes)}
                     />
                     <AddButton
                         color="primary"
-                        disabled={!open}
+                        disabled={!open || sizes.length === 0}
                         onClick={() => fileInput.current?.click()}
                         icon={<UploadFileOutlinedIcon />}
                     >
-                        Add files
+                        {files.length > 0 ? 'Add more files' : 'Add files'}
                     </AddButton>
                     {errors.items && <ErrorText>{errors.items}</ErrorText>}
                 </Section>
 
+                <Section step={2} title="Print settings">
+                    <Typography variant="subtitle2" component="h3" sx={{ mb: 1 }}>
+                        Paper size
+                    </Typography>
+                    <Box
+                        sx={{
+                            display: 'grid',
+                            gridTemplateColumns: `repeat(${Math.max(1, sizes.length)}, minmax(0, 1fr))`,
+                            gap: 1,
+                        }}
+                    >
+                        {sizes.map((size) => (
+                            <Choice
+                                key={size}
+                                selected={paperSize === size}
+                                onSelect={() => choosePaper(size)}
+                                title={paperLabels[size]}
+                                hint={`from ${npr(cheapestPage(prices, size))}/page`}
+                                badge={size === 'A4' && sizes.length > 1 ? <DefaultChip /> : undefined}
+                            />
+                        ))}
+                    </Box>
+
+                    <Typography variant="subtitle2" component="h3" sx={{ mt: 2.5, mb: 1 }}>
+                        Colour, sides, copies and binding
+                    </Typography>
+                    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1 }}>
+                        <Choice
+                            selected={mode === 'UNIFORM'}
+                            onSelect={() => setMode('UNIFORM')}
+                            title="Same for every file"
+                            hint="One choice for the whole order."
+                        />
+                        <Choice
+                            selected={mode === 'PER_FILE'}
+                            onSelect={() => setMode('PER_FILE')}
+                            title="Choose per file"
+                            hint="Set colour, sides, copies and binding for each file."
+                        />
+                    </Box>
+                    {mode === 'UNIFORM' && (
+                        <Card sx={{ mt: 2, p: 2, borderRadius: 4 }}>
+                            <SettingsEditor
+                                prices={prices}
+                                size={paperSize}
+                                settings={uniform}
+                                onChange={(c) => setUniform((s) => ({ ...s, ...c }))}
+                            />
+                        </Card>
+                    )}
+                    {mode === 'PER_FILE' && files.length === 0 && (
+                        <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+                            Add your files first. Each file's settings show up here.
+                        </Typography>
+                    )}
+                    {mode === 'PER_FILE' && files.length > 0 && (
+                        <Stack spacing={1} sx={{ mt: 2 }}>
+                            {files.map((file) => (
+                                <Card key={file.key} sx={{ p: 2, borderRadius: 4 }}>
+                                    <Stack direction="row" spacing={1} alignItems="baseline" sx={{ mb: 1.5 }}>
+                                        <Typography variant="body2" fontWeight={600} noWrap sx={{ flex: 1 }}>
+                                            {file.name}
+                                        </Typography>
+                                        {file.upload && (
+                                            <Typography variant="body2" fontWeight={700} sx={{ color: 'primary.dark' }}>
+                                                {npr(
+                                                    itemCost(prices, paperSize, file.upload.page_count, file.settings),
+                                                )}
+                                            </Typography>
+                                        )}
+                                    </Stack>
+                                    <SettingsEditor
+                                        prices={prices}
+                                        size={paperSize}
+                                        settings={file.settings}
+                                        onChange={(c) => updateFile(file.key, c)}
+                                    />
+                                </Card>
+                            ))}
+                        </Stack>
+                    )}
+                </Section>
+
                 <Section
-                    step={4}
+                    step={3}
                     title="Photo sheet (optional)"
-                    hint={`Put up to ${perSheet} photos together on one colour ${paperLabels[paperSize]} sheet. Great for passport-style and project photos.`}
+                    hint={
+                        collageOffered
+                            ? `Put up to ${perSheet} photos together on one colour ${paperLabels[paperSize]} sheet. Great for passport-style and project photos.`
+                            : `This shop doesn't print photo sheets on ${paperLabels[paperSize]} paper.`
+                    }
                 >
                     {photos.length > 0 && (
                         <Card sx={{ mb: 1, p: 1.5, borderRadius: 4 }}>
@@ -329,66 +473,22 @@ export default function Create({ shop, prices, photos_per_collage_sheet: perShee
                                 }}
                             >
                                 {photos.map((photo) => (
-                                    <Box
+                                    <PhotoTile
                                         key={photo.key}
-                                        sx={{
-                                            position: 'relative',
-                                            aspectRatio: '1 / 1',
-                                            overflow: 'hidden',
-                                            borderRadius: 2,
-                                            bgcolor: 'grey.100',
-                                        }}
-                                    >
-                                        {photo.preview && (
-                                            <Box
-                                                component="img"
-                                                src={photo.preview}
-                                                alt=""
-                                                sx={{
-                                                    display: 'block',
-                                                    width: '100%',
-                                                    height: '100%',
-                                                    objectFit: 'cover',
-                                                }}
-                                            />
-                                        )}
-                                        {!photo.upload && !photo.error && (
-                                            <Overlay sx={{ bgcolor: 'rgba(255, 255, 255, 0.6)' }}>
-                                                <CircularProgress size={20} aria-label="Uploading" />
-                                            </Overlay>
-                                        )}
-                                        {photo.error && (
-                                            <Overlay
-                                                title={photo.error}
-                                                sx={{ bgcolor: 'rgba(254, 242, 242, 0.9)', color: 'error.dark' }}
-                                            >
-                                                <Stack alignItems="center" spacing={0.25}>
-                                                    <ErrorOutlineIcon fontSize="small" />
-                                                    <Typography variant="caption" sx={{ lineHeight: 1 }}>
-                                                        Failed
-                                                    </Typography>
-                                                </Stack>
-                                            </Overlay>
-                                        )}
-                                        <IconButton
-                                            size="small"
-                                            onClick={() => remove(photo.key, setPhotos)}
-                                            aria-label="Remove photo"
-                                            sx={{
-                                                position: 'absolute',
-                                                top: 4,
-                                                right: 4,
-                                                p: 0.25,
-                                                color: 'common.white',
-                                                bgcolor: 'rgba(0, 0, 0, 0.6)',
-                                                '&:hover': { bgcolor: 'rgba(0, 0, 0, 0.75)' },
-                                            }}
-                                        >
-                                            <CloseIcon sx={{ fontSize: 14 }} />
-                                        </IconButton>
-                                    </Box>
+                                        photo={photo}
+                                        onRemove={() => remove(setPhotos, photo)}
+                                        onRetry={() => retry(setPhotos, photo)}
+                                    />
                                 ))}
                             </Box>
+                            {failedPhotos.length > 0 && (
+                                <ErrorText>
+                                    {failedPhotos.length === 1
+                                        ? "1 photo didn't upload: "
+                                        : `${failedPhotos.length} photos didn't upload: `}
+                                    {failedPhotos[0].error}
+                                </ErrorText>
+                            )}
                             <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
                                 {readyPhotos.length} photo{readyPhotos.length === 1 ? '' : 's'} on {sheets} sheet
                                 {sheets === 1 ? '' : 's'} ·{' '}
@@ -401,23 +501,31 @@ export default function Create({ shop, prices, photos_per_collage_sheet: perShee
                     <input
                         ref={photoInput}
                         type="file"
-                        accept="image/jpeg,image/png,image/webp"
+                        accept={photoTypes.join(',')}
                         multiple
                         hidden
-                        onChange={(e) => add(e, setPhotos)}
+                        onChange={(e) => add(e, setPhotos, photoTypes)}
                     />
-                    <AddButton
-                        color="secondary"
-                        disabled={!open}
-                        onClick={() => photoInput.current?.click()}
-                        icon={<AddPhotoAlternateOutlinedIcon />}
-                    >
-                        Add photos for a sheet
-                    </AddButton>
+                    {collageOffered && (
+                        <AddButton
+                            color="secondary"
+                            disabled={!open}
+                            onClick={() => photoInput.current?.click()}
+                            icon={<AddPhotoAlternateOutlinedIcon />}
+                        >
+                            Add photos for a sheet
+                        </AddButton>
+                    )}
                     {errors.collage_upload_ids && <ErrorText>{errors.collage_upload_ids}</ErrorText>}
+                    {Object.entries(errors)
+                        .filter(([key]) => key.startsWith('collage_upload_ids.'))
+                        .slice(0, 1)
+                        .map(([key, message]) => (
+                            <ErrorText key={key}>{message}</ErrorText>
+                        ))}
                 </Section>
 
-                <Section step={5} title="Your details" hint="The shop calls out your name when your prints are ready.">
+                <Section step={4} title="Your details" hint="The shop calls out your name when your prints are ready.">
                     <Card sx={{ p: 2, borderRadius: 4 }}>
                         <Stack spacing={2}>
                             <TextField
@@ -431,13 +539,20 @@ export default function Create({ shop, prices, photos_per_collage_sheet: perShee
                                 slotProps={{ htmlInput: { maxLength: 100 } }}
                             />
                             <TextField
-                                label="Phone (optional)"
+                                label="Mobile number (optional)"
                                 type="tel"
                                 value={phone}
                                 onChange={(e) => setPhone(e.target.value)}
+                                onBlur={() => setPhoneTouched(true)}
                                 autoComplete="tel"
-                                error={Boolean(errors.customer_phone)}
-                                helperText={errors.customer_phone}
+                                placeholder="98XXXXXXXX"
+                                error={Boolean(errors.customer_phone) || (phoneTouched && phoneInvalid)}
+                                helperText={
+                                    errors.customer_phone ??
+                                    (phoneTouched && phoneInvalid
+                                        ? 'Enter a 10-digit mobile number that starts with 98 or 97.'
+                                        : "We'll text you when it's ready.")
+                                }
                                 slotProps={{ htmlInput: { maxLength: 20, inputMode: 'tel' } }}
                             />
                             <TextField
@@ -472,10 +587,42 @@ export default function Create({ shop, prices, photos_per_collage_sheet: perShee
                     }}
                 >
                     <Container maxWidth="sm">
+                        {hasErrors && (
+                            <Alert
+                                severity="error"
+                                onClose={() => setErrors({})}
+                                sx={{ mt: 1.5, borderRadius: 3, maxHeight: 160, overflowY: 'auto' }}
+                            >
+                                <AlertTitle sx={{ mb: otherErrors.length > 0 ? 0.5 : 0 }}>
+                                    Your order wasn't sent
+                                </AlertTitle>
+                                {otherErrors.length > 0 && (
+                                    <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
+                                        {otherErrors.map((message) => (
+                                            <li key={message}>{message}</li>
+                                        ))}
+                                    </Box>
+                                )}
+                                {otherErrors.length < Object.keys(errors).length && (
+                                    <Typography variant="body2">
+                                        Please fix the messages marked in red above.
+                                    </Typography>
+                                )}
+                            </Alert>
+                        )}
                         <Stack direction="row" spacing={2} alignItems="center" sx={{ py: 1.5 }}>
                             <Box sx={{ flex: 1, minWidth: 0 }}>
-                                <Typography variant="caption" color="text.secondary" component="p" noWrap>
-                                    Estimated total · pay at the counter
+                                <Typography
+                                    variant="caption"
+                                    component="p"
+                                    noWrap
+                                    id="send-hint"
+                                    sx={{
+                                        color: reason ? 'text.primary' : 'text.secondary',
+                                        fontWeight: reason ? 600 : 400,
+                                    }}
+                                >
+                                    {reason ?? 'Estimated total · pay at the counter'}
                                 </Typography>
                                 <Typography
                                     sx={{ fontSize: 22, fontWeight: 700, lineHeight: 1.2, color: 'primary.dark' }}
@@ -488,12 +635,13 @@ export default function Create({ shop, prices, photos_per_collage_sheet: perShee
                                 variant="contained"
                                 size="large"
                                 disabled={!canSend}
+                                aria-describedby="send-hint"
                                 endIcon={
                                     uploading || sending ? <CircularProgress size={16} color="inherit" /> : <SendIcon />
                                 }
                                 sx={{ flexShrink: 0, px: 2.5, py: 1.25, borderRadius: 3 }}
                             >
-                                {uploading ? 'Uploading…' : sending ? 'Sending…' : 'Send to shop'}
+                                {sending ? 'Sending…' : 'Send to shop'}
                             </Button>
                         </Stack>
                     </Container>
@@ -537,6 +685,23 @@ function Section({ step, title, hint, children }: { step: number; title: string;
     );
 }
 
+function DefaultChip() {
+    return (
+        <Chip
+            label="Default"
+            size="small"
+            sx={{
+                height: 18,
+                fontSize: 10,
+                fontWeight: 600,
+                bgcolor: 'rgba(23, 89, 93, 0.1)',
+                color: 'primary.dark',
+                '& .MuiChip-label': { px: 0.75 },
+            }}
+        />
+    );
+}
+
 function AddButton({
     color,
     disabled,
@@ -565,7 +730,8 @@ function AddButton({
                 borderStyle: 'dashed',
                 bgcolor: 'background.paper',
                 fontSize: 15,
-                color: color === 'secondary' ? '#b86f05' : undefined,
+                // The theme's amber is too light for text on white (WCAG AA needs 4.5:1).
+                color: color === 'secondary' ? '#8a5204' : undefined,
                 '&:hover': { borderWidth: 2, borderStyle: 'dashed' },
                 '&.Mui-disabled': { borderWidth: 2, borderStyle: 'dashed' },
             }}
@@ -587,6 +753,78 @@ function Overlay({ children, title, sx }: { children: ReactNode; title?: string;
     return (
         <Box title={title} sx={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', ...sx }}>
             {children}
+        </Box>
+    );
+}
+
+function PhotoTile({ photo, onRemove, onRetry }: { photo: FileEntry; onRemove: () => void; onRetry: () => void }) {
+    return (
+        <Box
+            sx={{
+                position: 'relative',
+                aspectRatio: '1 / 1',
+                overflow: 'hidden',
+                borderRadius: 2,
+                bgcolor: 'grey.100',
+            }}
+        >
+            {photo.preview && (
+                <Box
+                    component="img"
+                    src={photo.preview}
+                    alt=""
+                    sx={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }}
+                />
+            )}
+            {!photo.upload && !photo.error && (
+                <Overlay sx={{ bgcolor: 'rgba(255, 255, 255, 0.6)' }}>
+                    <CircularProgress
+                        size={24}
+                        variant={photo.preparing ? 'indeterminate' : 'determinate'}
+                        value={Math.max(5, photo.progress * 100)}
+                        aria-label={photo.preparing ? 'Preparing photo' : 'Uploading'}
+                    />
+                </Overlay>
+            )}
+            {photo.error && (
+                <Overlay title={photo.error} sx={{ bgcolor: 'rgba(254, 242, 242, 0.92)', color: 'error.dark' }}>
+                    {photo.file ? (
+                        <ButtonBase
+                            onClick={onRetry}
+                            aria-label="Retry this photo"
+                            sx={{ flexDirection: 'column', gap: 0.25, p: 1, borderRadius: 2 }}
+                        >
+                            <RefreshIcon fontSize="small" />
+                            <Typography variant="caption" sx={{ lineHeight: 1, fontWeight: 600 }}>
+                                Retry
+                            </Typography>
+                        </ButtonBase>
+                    ) : (
+                        <Stack alignItems="center" spacing={0.25}>
+                            <ErrorOutlineIcon fontSize="small" />
+                            <Typography variant="caption" sx={{ lineHeight: 1 }}>
+                                Can't use
+                            </Typography>
+                        </Stack>
+                    )}
+                </Overlay>
+            )}
+            <IconButton
+                size="small"
+                onClick={onRemove}
+                aria-label="Remove photo"
+                sx={{
+                    position: 'absolute',
+                    top: 4,
+                    right: 4,
+                    p: 0.25,
+                    color: 'common.white',
+                    bgcolor: 'rgba(0, 0, 0, 0.6)',
+                    '&:hover': { bgcolor: 'rgba(0, 0, 0, 0.75)' },
+                }}
+            >
+                <CloseIcon sx={{ fontSize: 14 }} />
+            </IconButton>
         </Box>
     );
 }
@@ -620,21 +858,33 @@ function FileBadge({ entry }: { entry: FileEntry }) {
     );
 }
 
-function FileStatus({ entry }: { entry: FileEntry }) {
+function FileStatus({ entry, copies, onRetry }: { entry: FileEntry; copies: number; onRetry: () => void }) {
     if (entry.error) {
         return (
-            <Typography variant="caption" color="error" component="p">
-                {entry.error}
-            </Typography>
+            <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.25 }}>
+                <Typography variant="caption" color="error" component="p" sx={{ flex: 1 }}>
+                    {entry.error}
+                </Typography>
+                {entry.file && (
+                    <Button size="small" startIcon={<RefreshIcon />} onClick={onRetry} sx={{ flexShrink: 0 }}>
+                        Retry
+                    </Button>
+                )}
+            </Stack>
         );
     }
     if (!entry.upload) {
+        const percent = Math.round(entry.progress * 100);
         return (
             <Box sx={{ pt: 0.5 }}>
                 <Typography variant="caption" color="text.secondary" component="p">
-                    Uploading…
+                    {entry.preparing ? 'Preparing…' : `Uploading… ${percent}%`}
                 </Typography>
-                <LinearProgress sx={{ mt: 0.5, height: 4, borderRadius: 2 }} />
+                <LinearProgress
+                    variant={entry.preparing ? 'indeterminate' : 'determinate'}
+                    value={percent}
+                    sx={{ mt: 0.5, height: 4, borderRadius: 2 }}
+                />
             </Box>
         );
     }
@@ -642,31 +892,44 @@ function FileStatus({ entry }: { entry: FileEntry }) {
     return (
         <Typography variant="caption" color="text.secondary" component="p">
             {pages} page{pages === 1 ? '' : 's'}
+            {copies > 1 && ` × ${copies} copies`}
         </Typography>
     );
 }
 
 function SettingsEditor({
+    prices,
+    size,
     settings,
     onChange,
 }: {
+    prices: Prices;
+    size: PaperSize;
     settings: PrintSettings;
     onChange: (change: Partial<PrintSettings>) => void;
 }) {
+    const colors = offeredColors(prices, size);
+    const sides = offeredSides(prices, size, settings.color_mode);
+    const bindings = offeredBindings(prices);
+    const columns = (count: number) => `repeat(${Math.max(1, count)}, minmax(0, 1fr))`;
+
+    const chooseColor = (color_mode: PrintSettings['color_mode']) =>
+        onChange(fitSettings(prices, size, { ...settings, color_mode }));
+
     return (
         <Stack spacing={1.5}>
-            <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
-                {(['BW', 'COLOR'] as ColorMode[]).map((c) => (
+            <Box sx={{ display: 'grid', gridTemplateColumns: columns(colors.length), gap: 1 }}>
+                {colors.map((c) => (
                     <Choice
                         key={c}
                         selected={settings.color_mode === c}
-                        onSelect={() => onChange({ color_mode: c })}
+                        onSelect={() => chooseColor(c)}
                         title={colorLabels[c]}
                     />
                 ))}
             </Box>
-            <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
-                {(['SINGLE', 'DOUBLE'] as Sides[]).map((s) => (
+            <Box sx={{ display: 'grid', gridTemplateColumns: columns(sides.length), gap: 1 }}>
+                {sides.map((s) => (
                     <Choice
                         key={s}
                         selected={settings.sides === s}
@@ -675,28 +938,93 @@ function SettingsEditor({
                     />
                 ))}
             </Box>
-            <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1, pt: 0.5 }}>
-                <TextField
-                    label="Copies"
-                    type="number"
-                    value={settings.copies}
-                    onChange={(e) => onChange({ copies: Math.min(500, Math.max(1, Number(e.target.value) || 1)) })}
-                    slotProps={{ htmlInput: { min: 1, max: 500, inputMode: 'numeric' } }}
-                />
-                <TextField
-                    select
-                    label="Binding"
-                    value={settings.binding}
-                    onChange={(e) => onChange({ binding: e.target.value as Binding })}
-                    slotProps={{ select: { native: true } }}
-                >
-                    {(Object.keys(bindingLabels) as Binding[]).map((b) => (
-                        <option key={b} value={b}>
-                            {bindingLabels[b]}
-                        </option>
-                    ))}
-                </TextField>
+            <Box
+                sx={{
+                    display: 'grid',
+                    gridTemplateColumns: bindings.length > 1 ? { xs: '1fr', sm: '1fr 1fr' } : '1fr',
+                    gap: 1.5,
+                    pt: 0.5,
+                }}
+            >
+                <CopiesStepper value={settings.copies} onChange={(copies) => onChange({ copies })} />
+                {bindings.length > 1 && (
+                    <TextField
+                        select
+                        label="Binding"
+                        value={settings.binding}
+                        onChange={(e) => onChange({ binding: e.target.value as PrintSettings['binding'] })}
+                        slotProps={{ select: { native: true } }}
+                    >
+                        {bindings.map((b) => (
+                            <option key={b} value={b}>
+                                {bindingLabels[b]}
+                            </option>
+                        ))}
+                    </TextField>
+                )}
             </Box>
+        </Stack>
+    );
+}
+
+// CopiesStepper keeps a whole number from 1 to 500. While typing, the box may
+// be empty; it settles back on a valid number when it loses focus.
+function CopiesStepper({ value, onChange }: { value: number; onChange: (copies: number) => void }) {
+    const [draft, setDraft] = useState(String(value));
+    const [focused, setFocused] = useState(false);
+    const shown = focused ? draft : String(value);
+
+    const set = (copies: number) => {
+        const next = Math.min(maxCopies, Math.max(1, copies));
+        setDraft(String(next));
+        onChange(next);
+    };
+
+    return (
+        <Stack direction="row" alignItems="center" spacing={1}>
+            <IconButton
+                onClick={() => set(value - 1)}
+                disabled={value <= 1}
+                aria-label="One copy fewer"
+                sx={{ border: 1, borderColor: 'grey.300', width: 48, height: 48 }}
+            >
+                <RemoveIcon />
+            </IconButton>
+            <TextField
+                label="Copies"
+                value={shown}
+                onFocus={() => {
+                    setDraft(String(value));
+                    setFocused(true);
+                }}
+                onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, '').slice(0, 3);
+                    setDraft(digits);
+                    const copies = Number.parseInt(digits, 10);
+                    if (copies >= 1) onChange(Math.min(maxCopies, copies));
+                }}
+                onBlur={() => {
+                    setFocused(false);
+                    const copies = Number.parseInt(draft, 10);
+                    set(Number.isNaN(copies) ? value : copies);
+                }}
+                sx={{ flex: 1, minWidth: 72 }}
+                slotProps={{
+                    htmlInput: {
+                        inputMode: 'numeric',
+                        pattern: '[0-9]*',
+                        style: { textAlign: 'center' },
+                    },
+                }}
+            />
+            <IconButton
+                onClick={() => set(value + 1)}
+                disabled={value >= maxCopies}
+                aria-label="One copy more"
+                sx={{ border: 1, borderColor: 'grey.300', width: 48, height: 48 }}
+            >
+                <AddIcon />
+            </IconButton>
         </Stack>
     );
 }
