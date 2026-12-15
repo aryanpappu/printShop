@@ -172,6 +172,8 @@ func TestCustomersSeeWhetherTheShopIsOpen(t *testing.T) {
 	client := newClient(t)
 	shop := openShop(t, client)
 	owner := ownerOf(client, shop)
+	// The holiday below must still be in the future when it's added.
+	client.TravelTo(time.Date(2026, 12, 13, 6, 15, 0, 0, time.UTC))
 	client.ActingAs(&owner).PutJSON("/staff/settings/hours", map[string]any{
 		"days": week(map[int][2]string{0: {"09:00", "19:00"}, 1: {"09:00", "19:00"}}), "map_url": "https://maps.app.goo.gl/Shop1",
 	}).AssertOK()
