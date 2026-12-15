@@ -488,8 +488,6 @@ export const ne: Record<MessageKey, string> = {
     'counter.one_more': '{name} एउटा थप्नुहोस्',
     'counter.files_to_print': 'प्रिन्ट गर्ने फाइल',
     'counter.add_files': 'फाइल थप्नुहोस्',
-    'counter.files_off':
-        'अनलाइन अर्डर बन्द हुँदा फाइल जोड्न सकिँदैन। बरु प्रिन्टलाई सेवाका रूपमा थप्नुहोस्, वा मूल्य र QR मा अनलाइन अर्डर फेरि खोल्नुहोस्।',
     'counter.files_hint': 'ऐच्छिक। पेन ड्राइभ वा च्याटबाट PDF वा फोटो जोड्नुहोस्, तपाईंको प्रिन्ट दरअनुसार मूल्य लाग्छ।',
     'counter.remove_named': '{name} हटाउनुहोस्',
     'counter.copies': 'कपी',

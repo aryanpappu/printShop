@@ -57,6 +57,13 @@ func Store(r *web.Request) *web.Response {
 		return web.Invalid("file", "This shop isn't taking online orders right now.")
 	}
 
+	return Keep(r, shop)
+}
+
+// Keep stores the request's file for the shop and answers with the new
+// upload. Callers decide who may upload: customers while the shop takes
+// online orders (Store), and the shop's own staff at the counter.
+func Keep(r *web.Request, shop models.Shop) *web.Response {
 	form, err := r.Validate[StoreUpload]()
 	if err != nil {
 		return web.Fail(err)

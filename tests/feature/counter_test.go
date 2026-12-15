@@ -467,3 +467,44 @@ func zipNames(t *testing.T, body string) []string {
 
 	return names
 }
+
+func TestStaffAttachFilesAtTheCounterWhileOnlineOrdersAreOff(t *testing.T) {
+	client := newClient(t)
+	shop := openShop(t, client, closed)
+	staff := staffOf(client, shop)
+
+	// Customers can't upload while online orders are off...
+	client.WithHeader("Accept", "application/json").
+		Upload("/api/shops/"+shop.Slug+"/uploads", nil, pdfFile("notes.pdf", 3)).
+		AssertUnprocessable()
+
+	// ...but the shop's staff can, for a counter order.
+	up := client.ActingAs(&staff).WithHeader("Accept", "application/json").
+		Upload("/staff/uploads", nil, pdfFile("notes.pdf", 3)).
+		AssertCreated().
+		JSON[uploaded]()
+	if up.PageCount != 3 {
+		t.Fatalf("page count = %d", up.PageCount)
+	}
+
+	body := counterBody(nil, []item{{UploadID: up.ID, Copies: 1, ColorMode: "BW", Sides: "SINGLE", Binding: "NONE"}})
+	client.ActingAs(&staff).WithoutRedirects().PostJSON("/staff/orders", body).AssertValid()
+
+	order := latestOrder(t, client, shop)
+	client.AssertDatabaseHas("uploads", db.Values{"id": up.ID, "shop_id": shop.ID, "order_id": order.ID})
+}
+
+func TestGuestsAndUnapprovedShopsCantAttachCounterFiles(t *testing.T) {
+	client := newClient(t)
+
+	client.WithHeader("Accept", "application/json").
+		Upload("/staff/uploads", nil, pdfFile("notes.pdf", 1)).
+		AssertUnauthorized()
+
+	pending := openShop(t, client, func(s *models.Shop) { s.Status = models.ShopPending })
+	staff := staffOf(client, pending)
+	client.ActingAs(&staff).WithHeader("Accept", "application/json").
+		Upload("/staff/uploads", nil, pdfFile("notes.pdf", 1)).
+		AssertUnprocessable()
+	client.AssertDatabaseMissing("uploads", db.Values{"shop_id": pending.ID})
+}

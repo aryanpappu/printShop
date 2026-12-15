@@ -33,6 +33,7 @@ import StaffLayout from '@/layouts/StaffLayout';
 import { perUnit } from '@/lib/counter';
 import { bindingLabels, colorLabels, npr, paperLabels, sidesLabels } from '@/lib/format';
 import { discountLabel, itemCost, orderDiscount } from '@/lib/pricing';
+import { xsrfToken } from '@/lib/uploads';
 import type { Binding, ColorMode, PaperSize, Prices, PrintSettings, Service, Shop, Sides, Upload } from '@/types';
 
 interface Props {
@@ -62,15 +63,17 @@ const startOptions: { value: StartAs; label: TKey; hint: TKey }[] = [
     { value: 'COLLECTED', label: 'counter.start.done', hint: 'counter.start.done_hint' },
 ];
 
-async function uploadFile(slug: string, file: File): Promise<Upload> {
+// Staff attach files through their own route, which works while online
+// orders are switched off.
+async function uploadFile(file: File): Promise<Upload> {
     const body = new FormData();
     body.append('file', file);
 
-    const response = await fetch(`/api/shops/${slug}/uploads`, {
-        method: 'POST',
-        body,
-        headers: { Accept: 'application/json', 'X-Locale': getLocale() },
-    });
+    const headers: Record<string, string> = { Accept: 'application/json', 'X-Locale': getLocale() };
+    const token = xsrfToken();
+    if (token) headers['X-XSRF-TOKEN'] = token;
+
+    const response = await fetch('/staff/uploads', { method: 'POST', body, headers });
     const json = await response.json().catch(() => ({}));
 
     if (!response.ok) {
@@ -100,7 +103,6 @@ export default function CounterOrderCreate({ shop, services, prices }: Props) {
     const fileInput = useRef<HTMLInputElement>(null);
 
     const sizes = useMemo(() => [...new Set(prices.pages.map((p) => p.paper_size))], [prices]);
-    const canUpload = shop.accepting_orders !== false;
 
     const shown = useMemo(() => {
         const q = filter.trim().toLowerCase();
@@ -143,7 +145,7 @@ export default function CounterOrderCreate({ shop, services, prices }: Props) {
                 const key = entries[i].key;
                 if (entries[i].error) return;
                 try {
-                    const upload = await uploadFile(shop.slug, file);
+                    const upload = await uploadFile(file);
                     setFiles((list) => list.map((f) => (f.key === key ? { ...f, upload } : f)));
                 } catch (error) {
                     const message = error instanceof Error ? error.message : t('counter.upload_failed');
@@ -357,33 +359,31 @@ export default function CounterOrderCreate({ shop, services, prices }: Props) {
                                 <Typography variant="h6" component="h2">
                                     {t('counter.files_to_print')}
                                 </Typography>
-                                {canUpload && (
-                                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                                        {files.length > 0 && (
-                                            <TextField
-                                                select
-                                                label={t('receipt.paper')}
-                                                value={paperSize}
-                                                onChange={(e) => setPaperSize(e.target.value as PaperSize)}
-                                                sx={{ width: 110 }}
-                                            >
-                                                {sizes.map((size) => (
-                                                    <MenuItem key={size} value={size}>
-                                                        {paperLabels[size]}
-                                                    </MenuItem>
-                                                ))}
-                                            </TextField>
-                                        )}
-                                        <Button
-                                            variant="outlined"
-                                            startIcon={<AttachFileIcon />}
-                                            onClick={() => fileInput.current?.click()}
-                                            sx={{ minHeight: 40 }}
+                                <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                                    {files.length > 0 && (
+                                        <TextField
+                                            select
+                                            label={t('receipt.paper')}
+                                            value={paperSize}
+                                            onChange={(e) => setPaperSize(e.target.value as PaperSize)}
+                                            sx={{ width: 110 }}
                                         >
-                                            {t('counter.add_files')}
-                                        </Button>
-                                    </Stack>
-                                )}
+                                            {sizes.map((size) => (
+                                                <MenuItem key={size} value={size}>
+                                                    {paperLabels[size]}
+                                                </MenuItem>
+                                            ))}
+                                        </TextField>
+                                    )}
+                                    <Button
+                                        variant="outlined"
+                                        startIcon={<AttachFileIcon />}
+                                        onClick={() => fileInput.current?.click()}
+                                        sx={{ minHeight: 40 }}
+                                    >
+                                        {t('counter.add_files')}
+                                    </Button>
+                                </Stack>
                                 <input
                                     ref={fileInput}
                                     type="file"
@@ -394,8 +394,7 @@ export default function CounterOrderCreate({ shop, services, prices }: Props) {
                                 />
                             </Stack>
 
-                            {!canUpload && <Alert severity="info">{t('counter.files_off')}</Alert>}
-                            {canUpload && files.length === 0 && (
+                            {files.length === 0 && (
                                 <Typography variant="body2" color="text.secondary">
                                     {t('counter.files_hint')}
                                 </Typography>

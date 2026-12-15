@@ -499,8 +499,6 @@ export const en = {
     'counter.one_more': 'One more {name}',
     'counter.files_to_print': 'Files to print',
     'counter.add_files': 'Add files',
-    'counter.files_off':
-        "Files can't be attached while online orders are switched off. Add the printing as a service instead, or switch online orders back on in Prices & QR.",
     'counter.files_hint':
         "Optional. Attach PDFs or photos from a pen drive or a chat, and they're priced with your print rates.",
     'counter.remove_named': 'Remove {name}',
