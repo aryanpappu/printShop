@@ -57,13 +57,26 @@ func Store(r *web.Request) *web.Response {
 		return web.Invalid("file", "This shop isn't taking online orders right now.")
 	}
 
-	return Keep(r, shop)
+	return Keep(r, shop, FromCustomer)
 }
+
+// Sender says who sends a file, which decides the daily quotas it counts
+// against.
+type Sender int
+
+const (
+	// FromCustomer counts against the sender's address and the shop.
+	FromCustomer Sender = iota
+	// FromStaff counts only against the shop: the counter sends every
+	// walk-in's files from one address, which would soon use up an
+	// address's quota.
+	FromStaff
+)
 
 // Keep stores the request's file for the shop and answers with the new
 // upload. Callers decide who may upload: customers while the shop takes
 // online orders (Store), and the shop's own staff at the counter.
-func Keep(r *web.Request, shop models.Shop) *web.Response {
+func Keep(r *web.Request, shop models.Shop, sender Sender) *web.Response {
 	form, err := r.Validate[StoreUpload]()
 	if err != nil {
 		return web.Fail(err)
@@ -73,7 +86,7 @@ func Keep(r *web.Request, shop models.Shop) *web.Response {
 		return unavailable(i18n.T(r, "The shop can't take more files right now. Please try again later or bring the file to the counter."))
 	}
 
-	release, err := reserveQuota(r, shop, form.File.Size)
+	release, err := reserveQuota(r, shop, sender, form.File.Size)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -184,10 +197,11 @@ func CleanName(name string) string {
 	return string(base[:MaxNameLength-utf8.RuneCountInString(ext)]) + ext
 }
 
-// reserveQuota counts size against the uploader's and the shop's daily
-// limits. It returns nil, with no error, when either limit would be passed,
-// and otherwise a function that gives the bytes back if the upload fails.
-func reserveQuota(r *web.Request, shop models.Shop, size int64) (func(), error) {
+// reserveQuota counts size against the shop's daily limit and, for
+// customers, their address's. It returns nil, with no error, when a limit
+// would be passed, and otherwise a function that gives the bytes back if the
+// upload fails.
+func reserveQuota(r *web.Request, shop models.Shop, sender Sender, size int64) (func(), error) {
 	limits := services.From(r).Uploads
 	day := date.Now(r).UTC().Format(time.DateOnly)
 	store := cache.From(r)
@@ -198,6 +212,9 @@ func reserveQuota(r *web.Request, shop models.Shop, size int64) (func(), error) 
 	}{
 		{"uploads:bytes:ip:" + r.IP() + ":" + day, limits.IPDailyBytes},
 		{"uploads:bytes:shop:" + strconv.FormatInt(shop.ID, 10) + ":" + day, limits.ShopDailyBytes},
+	}
+	if sender == FromStaff {
+		buckets = buckets[1:]
 	}
 
 	taken := []string{}

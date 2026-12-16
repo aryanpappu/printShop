@@ -143,7 +143,7 @@ The product and technical plan is in [PLAN.md](PLAN.md).
 | Files of collected or cancelled orders deleted after 7 days (configurable); the order record stays | Done |
 | Friendly "file removed" answer for purged files | Done |
 | At most 2 PDFs parsed at once and oversized PDFs refused before parsing | Done |
-| Daily upload quotas per address and per shop; uploads paused when the disk is nearly full | Done |
+| Daily upload quotas per address and per shop (staff counter uploads count only against the shop); uploads paused when the disk is nearly full | Done |
 | Downloads named with the file's real type, never the uploaded extension | Done |
 | Staff can attach files to counter orders while online orders are switched off (`POST /staff/uploads`) | Done |
 | S3-compatible storage by `FILESYSTEM_DISK` | Done |
