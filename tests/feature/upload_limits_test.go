@@ -195,3 +195,36 @@ func TestCrossSiteUploadsAreRefused(t *testing.T) {
 		Upload(uploadsPath(shop), nil, pdfFile("a.pdf", 1)).AssertCreated()
 	client.AssertDatabaseHas("uploads", db.Values{"shop_id": shop.ID})
 }
+
+// The counter sends every walk-in's files from one address, so staff uploads
+// count only against the shop's quota.
+func TestStaffUploadsDontUseUpTheCountersAddressQuota(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk("local"), laraveltest.Env(map[string]string{"UPLOAD_IP_DAILY_MB": "1"}))
+	shop := openShop(t, client)
+	staff := staffOf(client, shop)
+	photo := noisyPhoto("a.png", 400, 300) // about 360 KB
+
+	for range 4 {
+		client.ActingAs(&staff).WithHeader("Accept", "application/json").
+			Upload("/staff/uploads", nil, photo).AssertCreated()
+	}
+
+	// Customers from the same address still have their whole quota.
+	upload(t, client, shop, photo)
+	upload(t, client, shop, photo)
+}
+
+func TestStaffUploadsCountAgainstTheShopsQuota(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk("local"), laraveltest.Env(map[string]string{"UPLOAD_SHOP_DAILY_MB": "1"}))
+	shop := openShop(t, client)
+	staff := staffOf(client, shop)
+	photo := noisyPhoto("a.png", 400, 300)
+
+	for range 2 {
+		client.ActingAs(&staff).WithHeader("Accept", "application/json").
+			Upload("/staff/uploads", nil, photo).AssertCreated()
+	}
+	client.ActingAs(&staff).WithHeader("Accept", "application/json").
+		Upload("/staff/uploads", nil, photo).
+		AssertUnprocessable().AssertInvalidMessage("file", "Too many files have been sent today")
+}

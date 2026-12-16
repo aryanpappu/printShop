@@ -19,5 +19,5 @@ func Store(r *web.Request) *web.Response {
 		return web.Invalid("file", "This shop isn't active yet, so files can't be attached.")
 	}
 
-	return uploads.Keep(r, shop)
+	return uploads.Keep(r, shop, uploads.FromStaff)
 }
